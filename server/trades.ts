@@ -18,11 +18,12 @@ const OPEN_STATUSES = ['WAITING', 'RUNNING'];
 
 /** Style is derived from the plan's basis TF, never stored: no extra column. */
 function styleOf(basisTf: TF): Style {
-  return basisTf === 'M1' || basisTf === 'M5' ? 'scalp' : 'swing';
+  return basisTf === 'M1' || basisTf === 'M5' || basisTf === 'M15' ? 'scalp' : 'swing';
 }
 /** Wire shape of the Prisma `Trade` model (BIGINT columns come back as bigint). */
 interface RawTrade {
   id: string;
+  symbol: string;
   createdAt: bigint;
   closedAt: bigint | null;
   status: string;
@@ -48,6 +49,7 @@ function toSec(v: bigint | number | null): number {
 function toRecord(r: RawTrade): TradeRecord {
   return {
     id: r.id,
+    symbol: r.symbol,
     createdAt: toSec(r.createdAt),
     closedAt: toSec(r.closedAt),
     status: r.status as TradeRecord['status'],
@@ -80,6 +82,7 @@ async function persist(t: TradeRecord): Promise<void> {
     where: { id: t.id },
     create: {
       id: t.id,
+      symbol: t.symbol,
       createdAt: t.createdAt,
       closedAt: t.closedAt,
       status: t.status,
@@ -110,7 +113,8 @@ async function persist(t: TradeRecord): Promise<void> {
  */
 export function resolveTrade(trade: TradeRecord, price: number, nowSec: number): TradeRecord {
   if (trade.status !== 'WAITING' && trade.status !== 'RUNNING') return trade;
-  if (!trade.filled && nowSec - trade.createdAt >= WAITING_TTL_SEC[styleOf(trade.basisTf)]) {
+  const ttlSec = trade.basisTf === 'M15' ? 45 * 60 : WAITING_TTL_SEC[styleOf(trade.basisTf)];
+  if (!trade.filled && nowSec - trade.createdAt >= ttlSec) {
     return { ...trade, status: 'EXPIRED', closedAt: nowSec };
   }
   if (!(price > 0)) return trade; // absent/zero wire price (missing lp) — never resolve
@@ -132,10 +136,11 @@ export function resolveTrade(trade: TradeRecord, price: number, nowSec: number):
 
 /** Resolve all open trades against a price (null price still advances expiry);
  *  true when any trade changed. */
-export async function resolveTrades(quote: Quote | null, nowSec: number): Promise<boolean> {
+export async function resolveTrades(quote: Quote | null, nowSec: number, symbol?: string): Promise<boolean> {
   const price = quote?.last ?? 0;
+  const targetSymbol = quote?.symbol ?? symbol;
   const rows = (await db().trade.findMany({
-    where: { status: { in: OPEN_STATUSES } },
+    where: targetSymbol ? { symbol: targetSymbol, status: { in: OPEN_STATUSES } } : { status: { in: OPEN_STATUSES } },
   })) as RawTrade[];
   let changed = false;
   for (const row of rows) {
@@ -158,11 +163,12 @@ export async function recordSignal(analysis: Analysis, nowSec: number): Promise<
   if (plan.verdict === 'WAIT' || plan.entry === null || plan.sl === null || plan.tp1 === null) return null;
   // A scalp signal must not be blocked by an open swing order (nor vice versa).
   const open = (await db().trade.findMany({
-    where: { status: { in: OPEN_STATUSES }, direction: plan.verdict },
+    where: { symbol: analysis.symbol, status: { in: OPEN_STATUSES }, direction: plan.verdict },
   })) as RawTrade[];
   if (open.some((r) => styleOf(r.basisTf as TF) === styleOf(plan.basisTf))) return null;
   const trade: TradeRecord = {
     id: randomUUID(),
+    symbol: analysis.symbol,
     createdAt: nowSec,
     closedAt: null,
     status: plan.action.kind === 'MARKET' ? 'RUNNING' : 'WAITING',
@@ -184,7 +190,10 @@ export async function recordSignal(analysis: Analysis, nowSec: number): Promise<
 }
 
 /** Newest first. */
-export async function listTrades(): Promise<TradeRecord[]> {
-  const rows = (await db().trade.findMany({ orderBy: { createdAt: 'desc' } })) as RawTrade[];
+export async function listTrades(symbol?: string): Promise<TradeRecord[]> {
+  const rows = (await db().trade.findMany({
+    where: symbol ? { symbol } : undefined,
+    orderBy: { createdAt: 'desc' },
+  })) as RawTrade[];
   return rows.map(toRecord);
 }

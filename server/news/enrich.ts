@@ -3,6 +3,7 @@
  * gold-impact context for XAUUSD decision making.
  */
 import type { NewsEvent, NewsRisk } from '../../shared/types.js';
+import { getPairConfig, type PairConfig } from '../../shared/pairs.js';
 import { callTool } from '../mcp.js';
 
 export const CALENDAR_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'CNY'];
@@ -111,10 +112,24 @@ function findRule(title: string): GoldRule {
   return RULES.find((rule) => rule.re.test(title)) ?? GENERIC_USD;
 }
 
-export function enrichEvent(raw: RawEvent, index: number): NewsEvent {
+function adaptEffect(effect: string, pair: PairConfig): string {
+  if (pair.assetClass === 'gold') return effect;
+  const label = pair.label;
+  if (pair.assetClass === 'forex' && label.startsWith('USD')) {
+    return `Data AS lebih kuat dari forecast biasanya menguatkan USD → ${label} cenderung naik; data lebih lemah → ${label} tertekan.`;
+  }
+  return effect.replaceAll('XAUUSD', label);
+}
+
+export function enrichEvent(
+  raw: RawEvent,
+  index: number,
+  pair: PairConfig = getPairConfig('OANDA:XAUUSD'),
+): NewsEvent {
   const currency = raw.country.toUpperCase();
-  const isUsd = currency === 'USD';
+  const isDirect = pair.newsCurrencies.includes(currency);
   const rule = findRule(raw.title);
+  const target = pair.label;
   return {
     id: `${currency}-${Math.floor(Date.parse(raw.date) / 1000)}-${index}`,
     title: raw.title,
@@ -125,12 +140,12 @@ export function enrichEvent(raw: RawEvent, index: number): NewsEvent {
     forecast: raw.forecast ?? '',
     previous: raw.previous ?? '',
     actual: raw.actual ?? '',
-    gold: isUsd
-      ? { relevance: 'langsung', whyItMatters: rule.what, typicalEffect: rule.effectUsd }
+    impactContext: isDirect
+      ? { relevance: 'langsung', whyItMatters: rule.what, typicalEffect: adaptEffect(rule.effectUsd, pair) }
       : {
           relevance: 'tidak langsung',
-          whyItMatters: `${rule.what} Dampak ke XAUUSD tidak langsung — berjalan via indeks dolar (DXY) dan selera risiko global.`,
-          typicalEffect: 'Reaksi XAUUSD biasanya lebih terbatas dibanding berita USD; arah mengikuti respons DXY terhadap data ini.',
+          whyItMatters: `${rule.what} Dampak ke ${target} tidak langsung — berjalan via indeks dolar (DXY) dan selera risiko global.`,
+          typicalEffect: `Reaksi ${target} biasanya lebih terbatas dibanding berita ${pair.newsCurrencies.join('/')}; arah mengikuti respons DXY dan sentimen risiko.`,
         },
   };
 }
@@ -140,12 +155,14 @@ export interface CalendarWindow {
   hoursBehind?: number;
   /** Hours ahead to include. */
   hoursAhead?: number;
+  symbol?: string;
 }
 
 export async function fetchCalendar(window: CalendarWindow = {}): Promise<NewsEvent[]> {
   const hoursBehind = window.hoursBehind ?? 6;
   const hoursAhead = window.hoursAhead ?? 24 * 8;
   const nowSec = Math.floor(Date.now() / 1000);
+  const pair = getPairConfig(window.symbol ?? 'OANDA:XAUUSD');
 
   // A dead calendar feed must not take the whole analysis down: the gate is a
   // filter, so its absence degrades to "no news events" and a warning.
@@ -161,7 +178,7 @@ export async function fetchCalendar(window: CalendarWindow = {}): Promise<NewsEv
   }
 
   return raw
-    .map(enrichEvent)
+    .map((ev, idx) => enrichEvent(ev, idx, pair))
     .filter((ev) => !Number.isNaN(ev.timestamp))
     .filter((ev) => ev.timestamp >= nowSec - hoursBehind * 3600 && ev.timestamp <= nowSec + hoursAhead * 3600)
     .sort((a, b) => a.timestamp - b.timestamp);
@@ -177,9 +194,19 @@ function countdownText(seconds: number): string {
 
 /** News gate for entries: high-impact events near "now" force a wait.
  *  `windowSec` widens the blackout; scalping only needs the release itself. */
-export function assessNewsRisk(events: NewsEvent[], nowSec: number, windowSec = 3600): NewsRisk {
+export function assessNewsRisk(
+  events: NewsEvent[],
+  nowSec: number,
+  windowSec = 3600,
+  directCurrencies?: string[],
+): NewsRisk {
   const nextHighImpact =
-    events.find((ev) => ev.impact === 'High' && ev.timestamp > nowSec - Math.min(5 * 60, windowSec)) ?? null;
+    events.find(
+      (ev) =>
+        ev.impact === 'High' &&
+        (!directCurrencies?.length || directCurrencies.includes(ev.currency)) &&
+        ev.timestamp > nowSec - Math.min(5 * 60, windowSec),
+    ) ?? null;
   if (!nextHighImpact) {
     return {
       level: 'none',

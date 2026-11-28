@@ -2,6 +2,7 @@
  * Market structure: swing points, trend classification, S/R level building.
  */
 import type { Candle, Level, Trend } from '../../shared/types.js';
+import { getPairConfig, roundPrice, type PairConfig } from '../../shared/pairs.js';
 import { atr, ema, lastValue } from '../../shared/indicators.js';
 
 export interface SwingPoints {
@@ -77,8 +78,9 @@ export function buildLevels(
   h1: Candle[],
   d1: Candle[],
   currentPrice: number,
+  pair: PairConfig = getPairConfig('OANDA:XAUUSD'),
 ): Level[] {
-  const atrH4 = lastValue(atr(h4)) ?? 5;
+  const atrH4 = lastValue(atr(h4)) ?? pair.roundStep * 0.5;
   const raw: { price: number; kind: Level['kind']; label: string; strength: number }[] = [];
 
   for (const { candles, weight, tag } of [
@@ -92,14 +94,18 @@ export function buildLevels(
 
   // Round numbers within 2 ATR of price; multiples of 50 are stronger.
   const window = 2 * atrH4;
-  const start = Math.floor((currentPrice - window) / 10) * 10;
-  for (let p = start; p <= currentPrice + window; p += 10) {
+  const step = pair.roundStep;
+  const ratio = Math.round(pair.roundMajor / step);
+  const kStart = Math.floor((currentPrice - window) / step);
+  const kEnd = Math.ceil((currentPrice + window) / step);
+  for (let k = kStart; k <= kEnd; k++) {
+    const p = roundPrice(k * step, pair.decimals);
     if (p === 0) continue;
-    const major = p % 50 === 0;
+    const major = ratio > 0 && k % ratio === 0;
     raw.push({
       price: p,
       kind: 'round',
-      label: `Round number ${p.toFixed(0)}`,
+      label: `Round number ${p.toFixed(pair.decimals > 2 ? pair.decimals : 0)}`,
       strength: major ? 2 : 1,
     });
   }
@@ -113,7 +119,7 @@ export function buildLevels(
   }
 
   // Cluster: keep the strongest level per price bucket.
-  const gap = Math.max(0.1, atrH4 * MIN_LEVEL_GAP_ATR);
+  const gap = Math.max(pair.minMove * 10, atrH4 * MIN_LEVEL_GAP_ATR);
   raw.sort((a, b) => a.price - b.price || b.strength - a.strength);
   const kept: Level[] = [];
   for (const lv of raw) {

@@ -9,7 +9,17 @@ import { NUM } from '../ui/styles';
  * signals are derived here.
  */
 
-export function LevelLadder({ levels, quote, plan }: { levels: Level[]; quote: Quote | null; plan: { entry: number | null; sl: number | null; tp1: number | null; tp2: number | null } }) {
+export function LevelLadder({
+  levels,
+  quote,
+  plan,
+  decimals = 2,
+}: {
+  levels: Level[];
+  quote: Quote | null;
+  plan: { entry: number | null; sl: number | null; tp1: number | null; tp2: number | null };
+  decimals?: number;
+}) {
   const last = quote?.last ?? null;
   const markers = [
     { price: plan.tp2, label: 'TP2', tone: 'bull' as const },
@@ -27,7 +37,7 @@ export function LevelLadder({ levels, quote, plan }: { levels: Level[]; quote: Q
     <div>
       <h3 className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.08em] text-muted">
         Level kunci
-        {last !== null && <span className={`${NUM} text-2xs font-medium normal-case text-fg/70`}>harga {fmtPrice(last)}</span>}
+        {last !== null && <span className={`${NUM} text-2xs font-medium normal-case text-fg/70`}>harga {fmtPrice(last, decimals)}</span>}
       </h3>
       {rows.length === 0 ? (
         <p className="mt-2 text-xs text-muted">Tidak ada level signifikan.</p>
@@ -48,7 +58,7 @@ export function LevelLadder({ levels, quote, plan }: { levels: Level[]; quote: Q
                     {'★'.repeat(r.strength)}
                   </span>
                 )}
-                <span className={`${NUM} shrink-0 ${color}`}>{fmtPrice(r.price)}</span>
+                <span className={`${NUM} shrink-0 ${color}`}>{fmtPrice(r.price, decimals)}</span>
               </li>
             );
           })}
@@ -65,7 +75,7 @@ const TREND_LABEL: Record<TfSnapshot['trend'], { label: string; tone: 'bull' | '
 };
 
 /** Compact per-timeframe readings; the same numbers as the MTF table. */
-export function TfReadings({ mtf, activeTf }: { mtf: TfSnapshot[]; activeTf: TF }) {
+export function TfReadings({ mtf, activeTf, decimals = 2 }: { mtf: TfSnapshot[]; activeTf: TF; decimals?: number }) {
   return (
     <div>
       <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Indikator per timeframe</h3>
@@ -91,8 +101,8 @@ export function TfReadings({ mtf, activeTf }: { mtf: TfSnapshot[]; activeTf: TF 
                 <td className={`${NUM} py-1.5 text-right ${s.rsi > 70 ? 'text-bear' : s.rsi < 30 ? 'text-bull' : 'text-fg/80'}`}>
                   {s.rsi.toFixed(1)}
                 </td>
-                <td className={`${NUM} py-1.5 text-right ${s.macdHist > 0 ? 'text-bull' : 'text-bear'}`}>{s.macdHist.toFixed(2)}</td>
-                <td className={`${NUM} py-1.5 text-right text-fg/80`}>{fmtPrice(s.atr)}</td>
+                <td className={`${NUM} py-1.5 text-right ${s.macdHist > 0 ? 'text-bull' : 'text-bear'}`}>{s.macdHist.toFixed(Math.max(2, decimals))}</td>
+                <td className={`${NUM} py-1.5 text-right text-fg/80`}>{fmtPrice(s.atr, decimals)}</td>
               </tr>
             );
           })}

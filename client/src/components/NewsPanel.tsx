@@ -17,7 +17,7 @@ const FILTERS = [
   { id: 'Medium', label: 'Medium' },
 ] as const;
 
-export default function NewsPanel({ events }: { events: NewsEvent[] }) {
+export default function NewsPanel({ events, pairLabel = 'pair ini' }: { events: NewsEvent[]; pairLabel?: string }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('High');
   const [expanded, setExpanded] = useState<string | null>(null);
   const now = Math.floor(Date.now() / 1000);
@@ -34,7 +34,7 @@ export default function NewsPanel({ events }: { events: NewsEvent[] }) {
   return (
     <section className="rise">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted">Waktu WIB · klik event untuk dampaknya ke XAUUSD</p>
+        <p className="text-xs text-muted">Waktu WIB · klik event untuk dampaknya ke {pairLabel}</p>
         <Segmented options={FILTERS.map((f) => ({ id: f.id, label: f.label }))} value={filter} onChange={setFilter} ariaLabel="Filter dampak" />
       </div>
 
@@ -77,13 +77,13 @@ export default function NewsPanel({ events }: { events: NewsEvent[] }) {
                     {open && (
                       <div className="border-t border-line px-3 py-2.5 text-xs leading-relaxed">
                         <div className="flex gap-2">
-                          <Chip tone={ev.gold.relevance === 'langsung' ? 'accent' : 'neutral'}>{ev.gold.relevance}</Chip>
-                          <p className="text-fg/85">{ev.gold.whyItMatters}</p>
+                          <Chip tone={ev.impactContext.relevance === 'langsung' ? 'accent' : 'neutral'}>{ev.impactContext.relevance}</Chip>
+                          <p className="text-fg/85">{ev.impactContext.whyItMatters}</p>
                         </div>
                         <p className="mt-2 text-muted">
                           <span className="text-2xs font-medium uppercase tracking-wide text-muted">Proyeksi dampak</span>
                           <br />
-                          {ev.gold.typicalEffect}
+                          {ev.impactContext.typicalEffect}
                         </p>
                       </div>
                     )}

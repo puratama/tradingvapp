@@ -1,5 +1,6 @@
 import type { Analysis, EntryStyle, Quote, TF } from '../../shared/types';
 import { TIMEFRAMES } from '../../shared/types';
+import { DEFAULT_PAIR_SYMBOLS, getPairConfig, type PairConfig } from '../../shared/pairs';
 import { useAnalysis, useCandles, useHealth, useNews, useNow, useQuote, useTrades } from './lib/api';
 import { countdown, fmtDateWib, fmtPrice, fmtTimeWib } from './lib/format';
 import Chart from './components/Chart';
@@ -44,34 +45,66 @@ const NAV: NavGroup<View>[] = [
 const DETAIL_TITLE: Record<Exclude<DetailKind, null>, { title: string; subtitle: string; size: string }> = {
   signal: { title: 'Sinyal entry', subtitle: 'Keputusan entry, level, dan alasan konfluensi', size: 'max-w-2xl' },
   risk: { title: 'Kalkulator risiko', subtitle: 'Ukuran posisi berdasarkan modal dan jarak SL', size: 'max-w-lg' },
-  news: { title: 'Kalender ekonomi', subtitle: 'Event berdampak ke emas dalam 7 hari ke depan', size: 'max-w-2xl' },
+  news: { title: 'Kalender ekonomi', subtitle: 'Event makro berdampak ke pergerakan pair dalam 7 hari ke depan', size: 'max-w-2xl' },
 };
 
 /** Topbar: identity, live price, clock. Everything else lives in the page. */
-function Topbar({ quote, healthOk }: { quote: Quote | null; healthOk: boolean }) {
+function Topbar({
+  quote,
+  healthOk,
+  pair,
+  pairs,
+  onSelectPair,
+}: {
+  quote: Quote | null;
+  healthOk: boolean;
+  pair: PairConfig;
+  pairs: PairConfig[];
+  onSelectPair: (symbol: string) => void;
+}) {
   const now = useNow();
   const up = (quote?.change ?? 0) >= 0;
 
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2.5">
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white" aria-hidden>
           <BarChart3 size={16} strokeWidth={1.75} />
         </span>
-        <span className="flex flex-col leading-tight">
-          <span className="text-sm font-semibold text-fg">XAUUSD</span>
-          <span className="hidden text-2xs font-medium uppercase tracking-wide text-muted sm:block">Decision Desk</span>
+        <span className="hidden flex-col leading-tight sm:flex">
+          <span className="text-sm font-semibold text-fg">{pair.label}</span>
+          <span className="text-2xs font-medium uppercase tracking-wide text-muted">{pair.name}</span>
         </span>
+        {pairs.length <= 4 ? (
+          <Segmented
+            options={pairs.map((p) => ({ id: p.symbol, label: p.label }))}
+            value={pair.symbol}
+            onChange={onSelectPair}
+            ariaLabel="Pilih pair"
+          />
+        ) : (
+          <select
+            aria-label="Pilih pair"
+            value={pair.symbol}
+            onChange={(e) => onSelectPair(e.target.value)}
+            className="h-7 rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+          >
+            {pairs.map((p) => (
+              <option key={p.symbol} value={p.symbol}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div className="mx-4 flex items-baseline gap-2">
-        <span className={`${NUM} text-xl font-semibold text-fg`}>{fmtPrice(quote?.last)}</span>
+        <span className={`${NUM} text-xl font-semibold text-fg`}>{fmtPrice(quote?.last, pair.decimals)}</span>
         <span className={`${NUM} flex items-center gap-0.5 text-xs font-medium ${up ? 'text-bull' : 'text-bear'}`}>
           {up ? <TrendingUp size={14} strokeWidth={2} aria-hidden /> : <TrendingDown size={14} strokeWidth={2} aria-hidden />}
-          {quote ? `${quote.change.toFixed(2)} (${quote.changePct.toFixed(2)}%)` : '—'}
+          {quote ? `${quote.change.toFixed(pair.decimals)} (${quote.changePct.toFixed(2)}%)` : '—'}
         </span>
       </div>
-
       <div className="ml-auto flex shrink-0 items-center gap-3">
         <span className="hidden items-center gap-1.5 text-2xs text-muted md:flex">
           <Dot tone={healthOk ? 'bull' : 'bear'} pulse={healthOk} />
@@ -95,11 +128,13 @@ function MarketStrip({
   quote,
   bars,
   tf,
+  decimals,
 }: {
   analysis: Analysis | null;
   quote: Quote | null;
   bars: { volume: number }[];
   tf: TF;
+  decimals: number;
 }) {
   const trend = analysis?.mtf.find((m) => m.tf === tf) ?? null;
   const volume = bars.length > 0 ? bars.reduce((s, b) => s + b.volume, 0) : null;
@@ -124,7 +159,7 @@ function MarketStrip({
       {quote && quote.dayLow !== null && quote.dayHigh !== null && quote.dayHigh > quote.dayLow && (
         <span className="flex items-center gap-1.5">
           <span className="font-medium uppercase tracking-wide text-muted">Hari</span>
-          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayLow)}</span>
+          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayLow, decimals)}</span>
           <span className="relative h-1 w-12 overflow-hidden rounded-full bg-surface-3" aria-hidden>
             <span
               className="absolute inset-y-0 left-0 rounded-full bg-accent"
@@ -133,7 +168,7 @@ function MarketStrip({
               }}
             />
           </span>
-          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayHigh)}</span>
+          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayHigh, decimals)}</span>
         </span>
       )}
 
@@ -157,27 +192,33 @@ function MarketStrip({
 }
 
 export default function App() {
+  const [symbol, setSymbol] = useState<string>(DEFAULT_PAIR_SYMBOLS[0]);
   const [tf, setTf] = useState<TF>('H1');
   const [style, setStyle] = useState<EntryStyle>('swing');
   const [view, setView] = useState<View>('chart');
   const [detail, setDetail] = useState<DetailKind>(null);
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
   const [showDecision, setShowDecision] = useState(false);
-  const analysisQuery = useAnalysis(style);
-  const quoteQuery = useQuote();
-  const candlesQuery = useCandles(tf);
-  const newsQuery = useNews();
-  const tradesQuery = useTrades();
   const healthQuery = useHealth();
+  const pairs: PairConfig[] = healthQuery.data?.pairs?.length
+    ? healthQuery.data.pairs
+    : DEFAULT_PAIR_SYMBOLS.map(getPairConfig);
+  const activeSymbol = pairs.some((p) => p.symbol === symbol) ? symbol : pairs[0].symbol;
+  const activePair = pairs.find((p) => p.symbol === activeSymbol) ?? getPairConfig(activeSymbol);
 
-  const analysis = analysisQuery.data;
-  const quote = quoteQuery.data ?? analysis?.quote ?? null;
+  const analysisQuery = useAnalysis(activeSymbol, style);
+  const quoteQuery = useQuote(activeSymbol);
+  const candlesQuery = useCandles(activeSymbol, tf);
+  const newsQuery = useNews(activeSymbol);
+  const tradesQuery = useTrades(activeSymbol);
+
+  const analysis = analysisQuery.data?.symbol === activeSymbol ? analysisQuery.data : null;
+  const quote = quoteQuery.data?.symbol === activeSymbol ? quoteQuery.data : analysis?.quote ?? null;
   const events = newsQuery.data?.events ?? [];
   const trades = tradesQuery.data ?? [];
-  const bars = candlesQuery.data?.bars ?? [];
+  const bars = candlesQuery.data?.symbol === activeSymbol ? candlesQuery.data.bars : [];
   const selectedTrade = trades.find((t) => t.id === selectedTradeId) ?? null;
   const healthOk = healthQuery.data?.ok ?? true;
-
   const nav: NavGroup<View>[] = NAV.map((g) => ({
     ...g,
     items: g.items.map((it) =>
@@ -210,7 +251,7 @@ export default function App() {
 
   return (
     <AppShell
-      topbar={<Topbar quote={quote} healthOk={healthOk} />}
+      topbar={<Topbar quote={quote} healthOk={healthOk} pair={activePair} pairs={pairs} onSelectPair={(next) => { setSymbol(next); setSelectedTradeId(null); }} />}
       groups={nav}
       active={view}
       onNavigate={setView}
@@ -220,7 +261,7 @@ export default function App() {
         title={view === 'chart' ? 'Chart & Sinyal' : view === 'research' ? 'Level & Indikator' : 'Riwayat Trade'}
         subtitle={
           view === 'chart'
-            ? `${tf} · ${analysis ? `${analysis.plan.verdict} ${analysis.plan.confidence}%` : 'memuat'}`
+            ? `${activePair.label} · ${tf} · ${analysis ? `${analysis.plan.verdict} ${analysis.plan.confidence}%` : 'memuat'}`
             : view === 'research'
               ? 'Level kunci, indikator per TF, pola'
               : `${trades.length} sinyal tercatat`
@@ -242,12 +283,16 @@ export default function App() {
 
       {view === 'chart' && (
         <>
-          <MarketStrip analysis={analysis} quote={quote} bars={bars} tf={tf} />
+          <MarketStrip analysis={analysis} quote={quote} bars={bars} tf={tf} decimals={activePair.decimals} />
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <main className="relative min-h-0 flex-1">
               {analysis && (
                 <div className="absolute inset-0">
                   <Chart
+                    symbol={activeSymbol}
+                    dataSymbol={candlesQuery.data?.symbol ?? null}
+                    decimals={activePair.decimals}
+                    minMove={activePair.minMove}
                     candles={bars}
                     tf={tf}
                     dataTf={candlesQuery.data?.tf ?? null}
@@ -290,8 +335,8 @@ export default function App() {
           <div className="mx-auto grid w-full max-w-5xl gap-6 p-4 lg:grid-cols-2">
             {analysis ? (
               <>
-                <LevelLadder levels={analysis.levels} quote={quote} plan={analysis.plan} />
-                <TfReadings mtf={analysis.mtf} activeTf={tf} />
+                <LevelLadder levels={analysis.levels} quote={quote} plan={analysis.plan} decimals={activePair.decimals} />
+                <TfReadings mtf={analysis.mtf} activeTf={tf} decimals={activePair.decimals} />
                 <div className="lg:col-span-2">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Pola pada {tf}</h3>
                   <ul className="mt-2 space-y-1">
@@ -339,8 +384,8 @@ export default function App() {
           size={DETAIL_TITLE[detail].size}
         >
           {detail === 'signal' && <SignalPanel analysis={analysis} />}
-          {detail === 'risk' && <RiskCalculator plan={analysis.plan} />}
-          {detail === 'news' && <NewsPanel events={events} />}
+          {detail === 'risk' && <RiskCalculator plan={analysis.plan} pair={activePair} />}
+          {detail === 'news' && <NewsPanel events={events} pairLabel={activePair.label} />}
         </Modal>
       )}
 

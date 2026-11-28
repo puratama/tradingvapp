@@ -101,6 +101,7 @@ export type TradeStatus = 'WAITING' | 'RUNNING' | 'TP_HIT' | 'SL_HIT' | 'EXPIRED
 
 /** A BUY/SELL signal recorded as a trackable trade (levels from its TradePlan). */
 export interface TradeRecord {
+  symbol: string;
   id: string;
   /** Unix seconds when the signal was generated. */
   createdAt: number;
@@ -134,7 +135,7 @@ export interface NewsEvent {
   forecast: string;
   previous: string;
   actual: string;
-  gold: {
+  impactContext: {
     relevance: 'langsung' | 'tidak langsung';
     whyItMatters: string;
     typicalEffect: string;

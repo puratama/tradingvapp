@@ -9,6 +9,7 @@ import type { TradeRecord } from '../shared/types.js';
 function trade(over: Partial<TradeRecord>): TradeRecord {
   return {
     id: 't1',
+    symbol: 'OANDA:XAUUSD',
     createdAt: 1_000,
     closedAt: null,
     status: 'RUNNING',
@@ -60,6 +61,11 @@ assert.equal(resolveTrade(t, 4005, 1_000 + ttl * 24), t); // filled trades never
 const scalpLimit = trade({ basisTf: 'M5', action: { kind: 'BUY_LIMIT', label: 'Buy Limit', note: '' }, filled: false, status: 'WAITING' });
 assert.equal(resolveTrade(scalpLimit, 4025, 1_000 + 10 * 60 - 1), scalpLimit);
 assert.equal(resolveTrade(scalpLimit, 4025, 1_000 + 10 * 60).status, 'EXPIRED');
+
+// Crypto M15 scalp orders get a 45-minute TTL (3 M15 bars).
+const m15Scalp = trade({ basisTf: 'M15', action: { kind: 'BUY_LIMIT', label: 'Buy Limit', note: '' }, filled: false, status: 'WAITING' });
+assert.equal(resolveTrade(m15Scalp, 4025, 1_000 + 45 * 60 - 1), m15Scalp);
+assert.equal(resolveTrade(m15Scalp, 4025, 1_000 + 45 * 60).status, 'EXPIRED');
 
 // SELL mirrors: TP below entry, SL above.
 const sell = trade({ direction: 'SELL', sl: 4010, tp1: 3980 });

@@ -1,34 +1,34 @@
 import { useState } from 'react';
 import type { TradePlan } from '../../../shared/types';
+import type { PairConfig } from '../../../shared/pairs';
 import { fmtPrice } from '../lib/format';
 import { NUM } from '../ui/styles';
 
-/** XAUUSD standard contract: 100 troy ounce per lot. */
-const OZ_PER_LOT = 100;
 
 const INPUT =
   'num mt-1 h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-fg transition-colors outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
 
-export default function RiskCalculator({ plan }: { plan: TradePlan }) {
+export default function RiskCalculator({ plan, pair }: { plan: TradePlan; pair: PairConfig }) {
   const [balance, setBalance] = useState(1000);
   const [riskPct, setRiskPct] = useState(1);
 
   // Spread adds to the stop: you pay it once on entry, so the effective risk
-  // per ounce is stop distance + spread, not the stop alone.
+  // per unit is stop distance + spread, not the stop alone.
   const stopDistance = plan.stopDistance;
-  const costPerOz = stopDistance !== null ? stopDistance + (plan.spread ?? 0) : null;
+  const costPerUnit = stopDistance !== null ? stopDistance + (plan.spread ?? 0) : null;
   const riskUsd = (balance * riskPct) / 100;
-  const lots = costPerOz && costPerOz > 0 ? riskUsd / (costPerOz * OZ_PER_LOT) : 0;
-  const units = lots * OZ_PER_LOT;
+  const lots = costPerUnit && costPerUnit > 0 ? riskUsd / (costPerUnit * pair.contractSize) : 0;
+  const units = lots * pair.contractSize;
+  const unitDecimals = pair.contractSize <= 1 ? 4 : 1;
 
   const rows: { label: string; value: string; strong?: boolean }[] = [
     { label: 'Risiko per trade', value: `$${riskUsd.toFixed(2)}` },
     {
       label: 'Jarak SL + spread',
-      value: costPerOz ? `$${costPerOz.toFixed(2)} / oz` : '—',
+      value: costPerUnit ? `$${costPerUnit.toFixed(pair.decimals)} / ${pair.unitLabel}` : '—',
     },
     { label: 'Ukuran posisi', value: lots > 0 ? `${lots >= 0.01 ? lots.toFixed(2) : lots.toFixed(4)} lot` : '—', strong: true },
-    { label: 'Setara ounce', value: lots > 0 ? `${units.toFixed(1)} oz` : '—' },
+    { label: `Setara ${pair.unitLabel}`, value: lots > 0 ? `${units.toFixed(unitDecimals)} ${pair.unitLabel}` : '—' },
   ];
 
   return (
@@ -69,8 +69,9 @@ export default function RiskCalculator({ plan }: { plan: TradePlan }) {
       </dl>
 
       <p className="mt-3 text-2xs leading-relaxed text-muted">
-        Kontrak XAUUSD standar = {OZ_PER_LOT} oz/lot, sehingga pergerakan $1/oz bernilai $100 per lot. Posisi dihitung
-        dari jarak SL rencana entry {plan.entry !== null ? `(${fmtPrice(plan.entry)})` : ''} agar risiko sesuai
+        Kontrak standar {pair.label} = {pair.contractSize.toLocaleString('en-US')} {pair.unitLabel}/lot, sehingga
+        pergerakan $1/{pair.unitLabel} bernilai ${pair.contractSize.toLocaleString('en-US')} per lot. Posisi dihitung
+        dari jarak SL rencana entry {plan.entry !== null ? `(${fmtPrice(plan.entry, pair.decimals)})` : ''} agar risiko sesuai
         persentase modal.
       </p>
     </section>

@@ -19,11 +19,15 @@ import {
 } from 'lightweight-charts';
 import { ema, macd, rsi } from '../../../shared/indicators';
 import type { Candle, Pattern, TF, TradePlan } from '../../../shared/types';
-import { fmtDateWib, fmtNum, fmtTimeWib } from '../lib/format';
+import { fmtDateWib, fmtNum, fmtPrice, fmtTimeWib } from '../lib/format';
 import Button from '../ui/Button';
 import { NUM } from '../ui/styles';
 
 interface ChartProps {
+  symbol: string;
+  dataSymbol: string | null;
+  decimals?: number;
+  minMove?: number;
   candles: Candle[];
   /** Selected timeframe (drives the tick formatter). */
   tf: TF;
@@ -122,7 +126,19 @@ interface Legend {
   macdHist: number | null;
 }
 
-export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, full = false }: ChartProps) {
+export default function Chart({
+  symbol,
+  dataSymbol,
+  decimals = 2,
+  minMove = 0.01,
+  candles,
+  tf,
+  dataTf,
+  plan,
+  patterns,
+  livePrice,
+  full = false,
+}: ChartProps) {
   const chartElRef = useRef<HTMLDivElement>(null);
 
   const priceRef = useRef<IChartApi | null>(null);
@@ -140,8 +156,8 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
   const macdSigRef = useRef<ISeriesApi<'Line'> | null>(null);
   const macdHistRef = useRef<ISeriesApi<'Histogram'> | null>(null);
 
-  /** Dataset the viewport was last fitted to; a poll must never refit. */
-  const fittedTfRef = useRef<TF | null>(null);
+  /** Dataset (symbol + TF) the viewport was last fitted to; a poll must never refit. */
+  const fittedKeyRef = useRef<string | null>(null);
 
   const [showEma, setShowEma] = useState(true);
   const [showVolume, setShowVolume] = useState(true);
@@ -247,7 +263,7 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
       macdSigRef.current = null;
       macdHistRef.current = null;
       priceLinesRef.current = [];
-      fittedTfRef.current = null;
+      fittedKeyRef.current = null;
     };
   }, []);
 
@@ -260,7 +276,8 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
     const series = candleRef.current;
     if (!price || !series || candles.length === 0) return;
 
-    const refit = fittedTfRef.current !== dataTf;
+    const datasetKey = `${dataSymbol ?? ''}:${dataTf ?? ''}`;
+    const refit = fittedKeyRef.current !== datasetKey;
     const range = refit ? null : price.timeScale().getVisibleLogicalRange();
 
     series.setData(
@@ -325,14 +342,19 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
       const from = Math.max(0, candles.length - INITIAL_BARS);
       price.timeScale().setVisibleLogicalRange({ from, to: candles.length - 1 + 4 });
     }
-    fittedTfRef.current = dataTf;
-  }, [candles, tf, dataTf]);
+    fittedKeyRef.current = datasetKey;
+  }, [candles, tf, dataTf, dataSymbol]);
+
+  // Update price scale precision when switching pairs (e.g. XAUUSD vs EURUSD).
+  useEffect(() => {
+    candleRef.current?.applyOptions({ priceFormat: { type: 'price', precision: decimals, minMove } });
+  }, [decimals, minMove]);
 
   // Patch the developing bar with the live tick between candle polls.
   // Incremental update only — no setData/fitContent churn per tick.
   useEffect(() => {
     const series = candleRef.current;
-    if (!series || candles.length === 0 || !livePrice) return;
+    if (!series || candles.length === 0 || !livePrice || dataSymbol !== symbol) return;
     const last = candles[candles.length - 1];
     series.update({
       time: last.time as UTCTimestamp,
@@ -341,7 +363,7 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
       low: Math.min(last.low, livePrice),
       close: livePrice,
     });
-  }, [livePrice, candles]);
+  }, [livePrice, candles, dataSymbol, symbol]);
 
   // Overlay/indicator toggles.
   useEffect(() => {
@@ -483,7 +505,7 @@ export default function Chart({ candles, tf, dataTf, plan, patterns, livePrice, 
                 ] as const
               ).map(([k, v]) => (
                 <span key={k}>
-                  {k} <span className={`${NUM} text-fg/80`}>{v.toFixed(2)}</span>
+                  {k} <span className={`${NUM} text-fg/80`}>{fmtPrice(v, decimals)}</span>
                 </span>
               ))}
             </div>

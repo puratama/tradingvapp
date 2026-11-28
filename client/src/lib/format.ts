@@ -25,10 +25,16 @@ export function fmtDayLabel(ts: number, nowTs: number): string {
   return fmtDateWib(ts);
 }
 
-const priceFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const priceFormatters = new Map<number, Intl.NumberFormat>();
 
-export function fmtPrice(v: number | null | undefined): string {
-  return v === null || v === undefined || Number.isNaN(v) ? '—' : priceFmt.format(v);
+export function fmtPrice(v: number | null | undefined, decimals = 2): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  let fmt = priceFormatters.get(decimals);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    priceFormatters.set(decimals, fmt);
+  }
+  return fmt.format(v);
 }
 
 export function fmtNum(v: number | null | undefined, digits = 1): string {

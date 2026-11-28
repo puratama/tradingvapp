@@ -20,6 +20,7 @@ import type {
   TfSnapshot,
 } from '../../shared/types.js';
 import { TIMEFRAMES } from '../../shared/types.js';
+import { getPairConfig, roundPrice, type PairConfig } from '../../shared/pairs.js';
 import { atr, ema, lastValue, macd, prevValue, rsi } from '../../shared/indicators.js';
 import { buildLevels, classifyTrend } from './structure.js';
 import { detectPatterns } from './patterns.js';
@@ -56,11 +57,17 @@ export interface SignalInput {
   events: NewsEvent[];
   /** Trade style override; defaults to ENTRY_STYLE env (swing unless 'scalp'). */
   style?: Style;
+  /** Optional deterministic clock + rule/grid overrides for backtesting. */
+  nowSec?: number;
+  rulesOverride?: Partial<SignalRules>;
+  precomputed?: { mtf: TfSnapshot[]; levels: Level[]; patterns: Pattern[]; entryHist: (number | null)[] };
+  gridOverride?: Partial<PlanGrid>;
+  basisTfOverride?: TF;
 }
 
-const round2 = (v: number) => Math.round(v * 100) / 100;
 
-function buildSnapshot(candles: Candle[], tf: TF): TfSnapshot {
+
+export function buildSnapshot(candles: Candle[], tf: TF): TfSnapshot {
   const closes = candles.map((c) => c.close);
   const hist = macd(closes).hist;
   const { score, trend } = classifyTrend(candles);
@@ -99,10 +106,10 @@ function addWarn(ctx: ScoreContext, points: number, warning: string): void {
 }
 
 /** Order-type instruction derived from direction and entry vs current price. */
-function describeAction(direction: 'BUY' | 'SELL', entry: number, priceNow: number): PlanAction {
+function describeAction(direction: 'BUY' | 'SELL', entry: number, priceNow: number, marketEps = 0.02): PlanAction {
   // Entries at the reference price execute at market; limit/stop entries are at
-  // least 0.6 ATR (>= 0.06) away from it.
-  if (Math.abs(entry - priceNow) < 0.02) {
+  // least 0.6 ATR away from it.
+  if (Math.abs(entry - priceNow) < marketEps) {
     return {
       kind: 'MARKET',
       label: 'Market Order',
@@ -139,7 +146,7 @@ function describeAction(direction: 'BUY' | 'SELL', entry: number, priceNow: numb
 }
 
 /** Stop/target geometry per trade style. Swing keeps the original H1 grid. */
-interface PlanGrid {
+export interface PlanGrid {
   /** Buffer beyond the swing extreme, in basis-TF ATRs. */
   buffer: number;
   /** Minimum stop distance beyond the structural stop, in ATRs. */
@@ -162,14 +169,43 @@ export const GRIDS: Record<Style, { basisTf: TF; grid: PlanGrid }> = {
   scalp: { basisTf: 'M5', grid: { buffer: 0.15, minStop: 1.2, clamp: [2, 4], tp1Risk: 1.5, tp2Risk: 2.4 } },
 };
 
+/** Pair-calibrated overrides:
+ *  - Crypto swing (H1): wider stops [3.5, 7]× ATR, minStop 2.5, TP1 2.0R.
+ *  - Crypto scalp (M15): M15 basis, minPoints 7, TP1 2.0R (+0.052R/trade @ 4 bps CFD). */
+export function profileFor(
+  style: Style,
+  assetClass: PairConfig['assetClass'] = 'gold',
+): { basisTf: TF; grid: PlanGrid; rules: SignalRules } {
+  if (assetClass === 'crypto') {
+    if (style === 'swing') {
+      return {
+        basisTf: 'H1',
+        grid: { buffer: 0.15, minStop: 2.5, clamp: [3.5, 7.0], tp1Risk: 2.0, tp2Risk: 3.0 },
+        rules: SWING_RULES,
+      };
+    }
+    return {
+      basisTf: 'M15',
+      grid: { buffer: 0.15, minStop: 1.2, clamp: [2.0, 4.0], tp1Risk: 2.0, tp2Risk: 3.0 },
+      rules: { ...SCALP_RULES, minPoints: 7 },
+    };
+  }
+  return {
+    basisTf: GRIDS[style].basisTf,
+    grid: GRIDS[style].grid,
+    rules: style === 'scalp' ? SCALP_RULES : SWING_RULES,
+  };
+}
+
 /** Exported for the pure self-check (server/analysis/signal.test.ts). */
 export function planPrices(
   direction: 'BUY' | 'SELL',
   basis: TfSnapshot,
   candles: Candle[],
   { buffer, minStop, clamp, tp1Risk, tp2Risk }: PlanGrid,
+  pair: PairConfig = getPairConfig('OANDA:XAUUSD'),
 ): TradePlan {
-  const atrBasis = Math.max(basis.atr, 0.05);
+  const atrBasis = Math.max(basis.atr, pair.atrFloor);
   const tf = basis.tf;
   const closed = candles.slice(0, -1);
   const last12 = closed.slice(-12);
@@ -217,34 +253,36 @@ export function planPrices(
     verdict: direction,
     confidence: 0,
     setupType,
-    entry: round2(entry),
-    sl: round2(sl),
-    tp1: round2(tp1),
-    tp2: round2(tp2),
+    entry: roundPrice(entry, pair.decimals),
+    sl: roundPrice(sl, pair.decimals),
+    tp1: roundPrice(tp1, pair.decimals),
+    tp2: roundPrice(tp2, pair.decimals),
     rr1: tp1Risk,
     rr2: tp2Risk,
-    stopDistance: round2(risk),
+    stopDistance: roundPrice(risk, pair.decimals),
     basisTf: tf,
     spread: 0,
-    action: describeAction(direction, entry, priceNow),
+    action: describeAction(direction, entry, priceNow, pair.marketEps),
   };
 }
 
-/** Spread in USD from the quote, when both sides are present and sane. */
-function quoteSpread(quote: Quote | null): number | null {
+/** Spread in quote currency from the quote, when both sides are present and sane. */
+function quoteSpread(quote: Quote | null, decimals = 2): number | null {
   if (!quote || quote.ask === null || quote.bid === null) return null;
   const spread = quote.ask - quote.bid;
-  return Number.isFinite(spread) && spread > 0 ? round2(spread) : null;
+  return Number.isFinite(spread) && spread > 0 ? roundPrice(spread, decimals) : null;
 }
 
 export function computeAnalysis(input: SignalInput): Analysis {
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowSec = input.nowSec ?? Math.floor(Date.now() / 1000);
   const { candles, quote, tvRatings, events } = input;
+  const pair = getPairConfig(input.symbol);
   const style: Style = input.style ?? (process.env.ENTRY_STYLE === 'scalp' ? 'scalp' : 'swing');
-  const spread = quoteSpread(quote);
-  const basisTf = GRIDS[style].basisTf;
-
-  const mtf: TfSnapshot[] = TIMEFRAMES.map((tf) => buildSnapshot(candles[tf], tf));
+  const spread = quoteSpread(quote, pair.decimals);
+  const profile = profileFor(style, pair.assetClass);
+  const basisTf = input.basisTfOverride ?? profile.basisTf;
+  const pre = input.precomputed;
+  const mtf: TfSnapshot[] = pre ? pre.mtf : TIMEFRAMES.map((tf) => buildSnapshot(candles[tf], tf));
   const snap: Record<TF, TfSnapshot> = Object.fromEntries(mtf.map((s) => [s.tf, s])) as Record<TF, TfSnapshot>;
 
   const weights = style === 'scalp' ? SCALP_WEIGHT : TF_WEIGHT;
@@ -255,17 +293,18 @@ export function computeAnalysis(input: SignalInput): Analysis {
   const priceNow = quote?.last ?? snap[ENTRY_TF].close;
   // Scalp levels come from the lower timeframes the trade actually lives on.
   const levels =
-    style === 'scalp'
-      ? buildLevels(candles.H1, candles.M15, candles.H4, priceNow)
-      : buildLevels(candles.H4, candles.H1, candles.D1, priceNow);
-  const patterns: Pattern[] = [
+    pre?.levels ??
+    (style === 'scalp'
+      ? buildLevels(candles.H1, candles.M15, candles.H4, priceNow, pair)
+      : buildLevels(candles.H4, candles.H1, candles.D1, priceNow, pair));
+  const patterns: Pattern[] = pre?.patterns ?? [
     ...detectPatterns(candles.M5, 'M5'),
     ...detectPatterns(candles.M15, 'M15'),
     ...detectPatterns(candles.H1, 'H1'),
     ...detectPatterns(candles.H4, 'H4', 2),
   ];
   // Scalp trades live minutes, not hours: only the release itself blocks them.
-  const newsRisk = assessNewsRisk(events, nowSec, style === 'scalp' ? 15 * 60 : 3600);
+  const newsRisk = assessNewsRisk(events, nowSec, style === 'scalp' ? 15 * 60 : 3600, pair.newsCurrencies);
 
   const weightLabel = style === 'scalp' ? 'D1:H4:H1:M15:M5:M1 = 1:1:2:2:3:1' : 'D1:H4:H1:M15:M5 = 3:3:2:1:1';
   const reasons: string[] = [
@@ -274,7 +313,7 @@ export function computeAnalysis(input: SignalInput): Analysis {
     }.`,
   ];
   for (const s of mtf) {
-    reasons.push(`${s.tf}: tren ${trendWord(s.trend)} (skor ${s.trendScore >= 0 ? '+' : ''}${s.trendScore.toFixed(2)}), RSI ${s.rsi.toFixed(1)}, EMA20 ${s.ema20.toFixed(2)}.`);
+    reasons.push(`${s.tf}: tren ${trendWord(s.trend)} (skor ${s.trendScore >= 0 ? '+' : ''}${s.trendScore.toFixed(2)}), RSI ${s.rsi.toFixed(1)}, EMA20 ${s.ema20.toFixed(pair.decimals)}.`);
   }
 
   const warnings: string[] = [];
@@ -319,7 +358,7 @@ export function computeAnalysis(input: SignalInput): Analysis {
 
   const up = direction === 'BUY';
   const ctx: ScoreContext = { points: 0, reasons: [], warnings: [] };
-  const rules = style === 'scalp' ? SCALP_RULES : SWING_RULES;
+  const rules: SignalRules = input.rulesOverride ? { ...profile.rules, ...input.rulesOverride } : profile.rules;
   const momentum = basisTf;
   const momentumSnap = snap[momentum];
 
@@ -346,18 +385,18 @@ export function computeAnalysis(input: SignalInput): Analysis {
   else if (extreme) addWarn(ctx, -1, `RSI ${momentum} ${rsiEntry.toFixed(1)} sudah ${up ? 'overbought' : 'oversold'} — risiko kejar harga.`);
   else addWarn(ctx, -1, `RSI ${momentum} ${rsiEntry.toFixed(1)} belum konfirmasi momentum ${direction}.`);
 
-  const entryHist = macd(candles[momentum].map((c) => c.close)).hist;
+  const entryHist = pre ? pre.entryHist : macd(candles[momentum].map((c) => c.close)).hist;
   const histNow = lastValue(entryHist) ?? 0;
   const histPrev = prevValue(entryHist) ?? 0;
   const histRising = up ? histNow > histPrev : histNow < histPrev;
-  if (histRising) addPoint(ctx, 1, `Histogram MACD ${momentum} menguat ke ${histNow.toFixed(2)} — momentum sesuai arah.`);
-  else addWarn(ctx, -1, `Histogram MACD ${momentum} melemah (${histNow.toFixed(2)}) — momentum belum mendukung.`);
+  if (histRising) addPoint(ctx, 1, `Histogram MACD ${momentum} menguat ke ${histNow.toFixed(Math.max(2, pair.decimals))} — momentum sesuai arah.`);
+  else addWarn(ctx, -1, `Histogram MACD ${momentum} melemah (${histNow.toFixed(Math.max(2, pair.decimals))}) — momentum belum mendukung.`);
 
   // 4) Pullback quality vs EMA20 of the entry timeframe
   const distToEma = up ? priceNow - momentumSnap.ema20 : momentumSnap.ema20 - priceNow;
-  const atrEntry = Math.max(momentumSnap.atr, 0.05);
+  const atrEntry = Math.max(momentumSnap.atr, pair.atrFloor);
   if (distToEma <= rules.nearEma * atrEntry) {
-    addPoint(ctx, 1, `Harga dekat EMA20 ${momentum} (${momentumSnap.ema20.toFixed(2)}) — zona entry pullback wajar.`);
+    addPoint(ctx, 1, `Harga dekat EMA20 ${momentum} (${momentumSnap.ema20.toFixed(pair.decimals)}) — zona entry pullback wajar.`);
   } else if (distToEma > rules.chaseEma * atrEntry) {
     addWarn(ctx, -1, `Harga sudah ${(distToEma / atrEntry).toFixed(1)}× ATR ${momentum} dari EMA20 — risiko kejar harga tinggi.`);
   } else {
@@ -387,11 +426,11 @@ export function computeAnalysis(input: SignalInput): Analysis {
     .filter((lv) => Math.abs(lv.price - priceNow) <= 0.5 * atrEntry && (up ? lv.price < priceNow : lv.price > priceNow))
     .sort((a, b) => Math.abs(a.price - priceNow) - Math.abs(b.price - priceNow))[0];
   if (nearby) {
-    addPoint(ctx, 1, `${nearby.label} ${nearby.price.toFixed(2)} di dekat harga — pijakan ${up ? 'support' : 'resistance'} untuk entry.`);
+    addPoint(ctx, 1, `${nearby.label} ${nearby.price.toFixed(pair.decimals)} di dekat harga — pijakan ${up ? 'support' : 'resistance'} untuk entry.`);
   }
 
-  // Assemble plan — stop geometry comes from the style's basis timeframe.
-  const plan = planPrices(direction, momentumSnap, candles[momentum], GRIDS[style].grid);
+  const grid: PlanGrid = input.gridOverride ? { ...profile.grid, ...input.gridOverride } : profile.grid;
+  const plan = planPrices(direction, momentumSnap, candles[momentum], grid, pair);
   plan.spread = spread;
   plan.confidence = Math.min(95, Math.max(10, Math.round(50 + 6.5 * ctx.points)));
   reasons.push(...ctx.reasons);
@@ -430,7 +469,7 @@ export function computeAnalysis(input: SignalInput): Analysis {
     plan.verdict = 'WAIT';
     plan.setupType = `TERTUNDA (biaya spread) — ${plan.setupType}`;
     warnings.push(
-      `Spread ${spread.toFixed(2)} = ${(spread / plan.stopDistance * 100).toFixed(0)}% jarak SL (>8%) — biaya memakan edge; skip sampai spread menyempit.`,
+      `Spread ${spread.toFixed(pair.decimals)} = ${(spread / plan.stopDistance * 100).toFixed(0)}% jarak SL (>8%) — biaya memakan edge; skip sampai spread menyempit.`,
     );
   }
 
@@ -448,13 +487,13 @@ export function computeAnalysis(input: SignalInput): Analysis {
 
   // Human-readable plan rationale — distances in the basis TF's ATRs.
   if (plan.entry !== null && plan.sl !== null && plan.tp1 !== null && plan.tp2 !== null && plan.stopDistance !== null) {
-    const atrBasis = Math.max(snap[basisTf].atr, 0.05);
+    const atrBasis = Math.max(snap[basisTf].atr, pair.atrFloor);
     const costNote =
       spread !== null
-        ? ` Spread ${spread.toFixed(2)} masuk sebagai biaya: risiko efektif ${(plan.stopDistance + spread).toFixed(2)} USD.`
+        ? ` Spread ${spread.toFixed(pair.decimals)} masuk sebagai biaya: risiko efektif ${(plan.stopDistance + spread).toFixed(pair.decimals)}.`
         : '';
     reasons.push(
-      `Rencana ${style} ${direction}: entry ${plan.entry.toFixed(2)} (${plan.setupType.split('—')[0].trim()}), SL ${plan.sl.toFixed(2)} (jarak ${plan.stopDistance.toFixed(2)} ≈ ${(plan.stopDistance / atrBasis).toFixed(1)}× ATR ${basisTf}), TP1 ${plan.tp1.toFixed(2)} (${plan.rr1}R), TP2 ${plan.tp2.toFixed(2)} (${plan.rr2}R).${costNote}`,
+      `Rencana ${style} ${direction}: entry ${plan.entry.toFixed(pair.decimals)} (${plan.setupType.split('—')[0].trim()}), SL ${plan.sl.toFixed(pair.decimals)} (jarak ${plan.stopDistance.toFixed(pair.decimals)} ≈ ${(plan.stopDistance / atrBasis).toFixed(1)}× ATR ${basisTf}), TP1 ${plan.tp1.toFixed(pair.decimals)} (${plan.rr1}R), TP2 ${plan.tp2.toFixed(pair.decimals)} (${plan.rr2}R).${costNote}`,
     );
     const conflicts = levels.filter(
       (lv) =>
@@ -462,10 +501,13 @@ export function computeAnalysis(input: SignalInput): Analysis {
         (direction === 'BUY' ? lv.price > plan.entry! : lv.price < plan.entry!),
     );
     for (const lv of conflicts) {
-      warnings.push(`TP2 ${plan.tp2!.toFixed(2)} berimpit dengan ${lv.label.toLowerCase()} ${lv.price.toFixed(2)} — pertimbangkan ambil untung parsial.`);
+      warnings.push(`TP2 ${plan.tp2!.toFixed(pair.decimals)} berimpit dengan ${lv.label.toLowerCase()} ${lv.price.toFixed(pair.decimals)} — pertimbangkan ambil untung parsial.`);
     }
     if (style === 'scalp' && spread !== null && spread > plan.stopDistance * 0.25) {
-      warnings.push(`Spread ${spread.toFixed(2)} > 25% jarak SL — setelah biaya RR efektif turun; pertimbangkan skip trade ini.`);
+      warnings.push(`Spread ${spread.toFixed(pair.decimals)} > 25% jarak SL — setelah biaya RR efektif turun; pertimbangkan skip trade ini.`);
+    }
+    if (style === 'scalp' && pair.assetClass === 'crypto') {
+      warnings.push('Scalp M15 kripto memiliki drawdown historis tinggi (~48R) dan butuh spread CFD rendah (≤4 bps) — batasi risiko ≤0.5%/trade.');
     }
   }
 

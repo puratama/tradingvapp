@@ -1,4 +1,5 @@
 import type { TradeRecord } from '../../../shared/types';
+import { getPairConfig } from '../../../shared/pairs';
 import { fmtDateWib, fmtNum, fmtPrice, fmtTimeWib } from '../lib/format';
 import { Chip, type Tone } from '../ui/Chip';
 import { NUM } from '../ui/styles';
@@ -11,11 +12,21 @@ const STATUS: Record<TradeRecord['status'], { label: string; tone: Tone }> = {
   EXPIRED: { label: 'Kedaluwarsa', tone: 'neutral' },
 };
 
-function PriceBox({ label, value, toneClass = 'text-fg' }: { label: string; value: number | null; toneClass?: string }) {
+function PriceBox({
+  label,
+  value,
+  decimals = 2,
+  toneClass = 'text-fg',
+}: {
+  label: string;
+  value: number | null;
+  decimals?: number;
+  toneClass?: string;
+}) {
   return (
     <div className="rounded-md border border-line bg-surface-2 px-2.5 py-1.5">
       <div className="text-2xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className={`${NUM} text-sm font-semibold ${toneClass}`}>{fmtPrice(value)}</div>
+      <div className={`${NUM} text-sm font-semibold ${toneClass}`}>{fmtPrice(value, decimals)}</div>
     </div>
   );
 }
@@ -23,11 +34,13 @@ function PriceBox({ label, value, toneClass = 'text-fg' }: { label: string; valu
 /** Full trade detail for the modal — never collapsed. */
 export function TradeDetail({ trade: t }: { trade: TradeRecord }) {
   const chip = STATUS[t.status];
+  const pair = getPairConfig(t.symbol);
   // Must mirror WAITING_TTL_SEC in server/trades.ts.
-  const ttlText = t.basisTf === 'M1' || t.basisTf === 'M5' ? '10 menit' : '1 jam';
+  const ttlText = t.basisTf === 'M15' ? '45 menit' : t.basisTf === 'M1' || t.basisTf === 'M5' ? '10 menit' : '1 jam';
   return (
     <div className="space-y-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
+        <Chip tone="neutral">{pair.label}</Chip>
         <Chip tone={t.direction === 'BUY' ? 'bull' : 'bear'}>{t.direction}</Chip>
         <Chip tone={chip.tone}>{chip.label}</Chip>
         <span className="text-muted">{t.setupType}</span>
@@ -37,10 +50,10 @@ export function TradeDetail({ trade: t }: { trade: TradeRecord }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <PriceBox label="Entry" value={t.entry} />
-        <PriceBox label="Stop loss" value={t.sl} toneClass="text-bear" />
-        <PriceBox label="Take profit" value={t.tp1} toneClass="text-bull" />
-        <PriceBox label="Exit" value={t.exitPrice} />
+        <PriceBox label="Entry" value={t.entry} decimals={pair.decimals} />
+        <PriceBox label="Stop loss" value={t.sl} decimals={pair.decimals} toneClass="text-bear" />
+        <PriceBox label="Take profit" value={t.tp1} decimals={pair.decimals} toneClass="text-bull" />
+        <PriceBox label="Exit" value={t.exitPrice} decimals={pair.decimals} />
       </div>
 
       <p className="text-muted">
@@ -48,12 +61,12 @@ export function TradeDetail({ trade: t }: { trade: TradeRecord }) {
       </p>
       <p className="text-muted">
         Dibuat {fmtDateWib(t.createdAt)} · {fmtTimeWib(t.createdAt)} WIB · basis ATR {t.basisTf}
-        <span className="text-faint"> ({t.basisTf === 'M1' || t.basisTf === 'M5' ? 'scalp' : 'swing'})</span>
+        <span className="text-faint"> ({t.basisTf === 'M1' || t.basisTf === 'M5' || t.basisTf === 'M15' ? 'scalp' : 'swing'})</span>
       </p>
 
       {t.status === 'WAITING' && (
         <p className="rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-muted">
-          Menunggu harga menyentuh entry {fmtPrice(t.entry)} · batal otomatis bila tak tersentuh dalam {ttlText}.
+          Menunggu harga menyentuh entry {fmtPrice(t.entry, pair.decimals)} · batal otomatis bila tak tersentuh dalam {ttlText}.
         </p>
       )}
       {t.status === 'EXPIRED' && t.closedAt !== null && (
@@ -63,7 +76,7 @@ export function TradeDetail({ trade: t }: { trade: TradeRecord }) {
       )}
       {(t.status === 'TP_HIT' || t.status === 'SL_HIT') && t.exitPrice !== null && t.closedAt !== null && (
         <p className="rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-muted">
-          Exit {fmtPrice(t.exitPrice)} · ditutup {fmtDateWib(t.closedAt)} {fmtTimeWib(t.closedAt)} WIB.
+          Exit {fmtPrice(t.exitPrice, pair.decimals)} · ditutup {fmtDateWib(t.closedAt)} {fmtTimeWib(t.closedAt)} WIB.
         </p>
       )}
 
@@ -93,6 +106,8 @@ export default function TradeHistory({ trades, onSelect }: { trades: TradeRecord
         {trades.length === 0 && <p className="py-6 text-center text-xs text-muted">Belum ada sinyal yang tercatat.</p>}
         {trades.map((t) => {
           const chip = STATUS[t.status];
+          const pair = getPairConfig(t.symbol);
+          const ttlText = t.basisTf === 'M15' ? '45 menit' : t.basisTf === 'M1' || t.basisTf === 'M5' ? '10 menit' : '1 jam';
           return (
             <button
               key={t.id}
@@ -101,6 +116,7 @@ export default function TradeHistory({ trades, onSelect }: { trades: TradeRecord
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5">
+                  <Chip tone="neutral">{pair.label}</Chip>
                   <Chip tone={t.direction === 'BUY' ? 'bull' : 'bear'}>{t.direction}</Chip>
                   <Chip tone={chip.tone}>{chip.label}</Chip>
                 </span>
@@ -108,25 +124,25 @@ export default function TradeHistory({ trades, onSelect }: { trades: TradeRecord
               </div>
               <div className={`${NUM} mt-1.5 flex gap-x-3 text-xs text-fg/80`}>
                 <span>
-                  E <span className="font-medium text-fg">{fmtPrice(t.entry)}</span>
+                  E <span className="font-medium text-fg">{fmtPrice(t.entry, pair.decimals)}</span>
                 </span>
                 <span>
-                  SL <span className="text-bear">{fmtPrice(t.sl)}</span>
+                  SL <span className="text-bear">{fmtPrice(t.sl, pair.decimals)}</span>
                 </span>
                 <span>
-                  TP <span className="text-bull">{fmtPrice(t.tp1)}</span>
+                  TP <span className="text-bull">{fmtPrice(t.tp1, pair.decimals)}</span>
                 </span>
               </div>
               {(t.status === 'WAITING' || t.status === 'EXPIRED') && (
                 <p className="mt-1 text-2xs text-muted">
                   {t.status === 'WAITING'
-                    ? 'Menunggu entry · batal otomatis dalam 1 jam'
+                    ? `Menunggu entry · batal otomatis dalam ${ttlText}`
                     : `Entry tak tersentuh · dibatalkan ${fmtTimeWib(t.closedAt ?? t.createdAt)} WIB`}
                 </p>
               )}
               {(t.status === 'TP_HIT' || t.status === 'SL_HIT') && t.exitPrice !== null && t.closedAt !== null && (
                 <p className="mt-1 text-2xs text-muted">
-                  Exit <span className={`${NUM} text-fg/70`}>{fmtPrice(t.exitPrice)}</span> · ditutup{' '}
+                  Exit <span className={`${NUM} text-fg/70`}>{fmtPrice(t.exitPrice, pair.decimals)}</span> · ditutup{' '}
                   {fmtTimeWib(t.closedAt)} WIB · konfluensi{' '}
                   <span className={`${NUM} text-fg/70`}>{fmtNum(t.confidence)}%</span>
                 </p>

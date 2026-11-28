@@ -11,6 +11,7 @@ datasource db {
 
 model Trade {
   id         String  @id
+  symbol     String  @default("OANDA:XAUUSD")
   createdAt  BigInt  @map("created_at")
   closedAt   BigInt? @map("closed_at")
   status     String
@@ -27,6 +28,6 @@ model Trade {
   action     String // JSON string PlanAction
   reasons    String // JSON string string[]
 
-  @@index([status, direction], map: "trades_status_dir")
+  @@index([symbol, status, direction], map: "trades_sym_status_dir")
   @@map("trades")
 }

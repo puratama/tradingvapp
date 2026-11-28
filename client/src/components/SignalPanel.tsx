@@ -1,4 +1,5 @@
 import type { Analysis, NewsRisk, TradePlan } from '../../../shared/types';
+import { getPairConfig } from '../../../shared/pairs';
 import { fmtPrice, fmtTimeWib } from '../lib/format';
 import { Chip, tone, type Tone } from '../ui/Chip';
 import { NUM, SECTION_TITLE } from '../ui/styles';
@@ -20,18 +21,20 @@ function LevelRow({
   label,
   value,
   color,
+  decimals = 2,
   strong = false,
 }: {
   label: string;
   value: number | null;
   color: string;
+  decimals?: number;
   strong?: boolean;
 }) {
   return (
     <div className="flex items-center gap-2 py-1">
       <span className="w-16 shrink-0 text-2xs font-medium uppercase tracking-wide text-muted">{label}</span>
       <span className={`h-px flex-1 ${strong ? 'bg-line-strong' : 'bg-line'}`} aria-hidden />
-      <span className={`${NUM} shrink-0 text-sm ${strong ? 'font-semibold' : 'font-medium'} ${color}`}>{fmtPrice(value)}</span>
+      <span className={`${NUM} shrink-0 text-sm ${strong ? 'font-semibold' : 'font-medium'} ${color}`}>{fmtPrice(value, decimals)}</span>
     </div>
   );
 }
@@ -45,6 +48,7 @@ interface SignalPanelProps {
 
 export default function SignalPanel({ analysis, compact = false, onDetail }: SignalPanelProps) {
   const { plan, reasons, warnings, newsRisk } = analysis;
+  const pair = getPairConfig(analysis.symbol);
   const verdict = VERDICT[plan.verdict];
   const news = NEWS_RISK[newsRisk.level];
   const last = analysis.quote?.last ?? null;
@@ -93,17 +97,17 @@ export default function SignalPanel({ analysis, compact = false, onDetail }: Sig
 
       {/* Levels: a ladder, not four equal cards. */}
       <div className="mt-3">
-        <LevelRow label="TP2" value={plan.tp2} color="text-bull/80" />
-        <LevelRow label="TP1" value={plan.tp1} color="text-bull" />
-        <LevelRow label="Entry" value={plan.entry} color="text-fg" strong />
+        <LevelRow label="TP2" value={plan.tp2} color="text-bull/80" decimals={pair.decimals} />
+        <LevelRow label="TP1" value={plan.tp1} color="text-bull" decimals={pair.decimals} />
+        <LevelRow label="Entry" value={plan.entry} color="text-fg" decimals={pair.decimals} strong />
         {last !== null && (
           <div className="flex items-center gap-2 py-0.5">
             <span className="w-16 shrink-0" />
             <span className="h-px flex-1 border-t border-dashed border-accent/50" aria-hidden />
-            <span className={`${NUM} shrink-0 text-2xs text-accent`}>harga {fmtPrice(last)}</span>
+            <span className={`${NUM} shrink-0 text-2xs text-accent`}>harga {fmtPrice(last, pair.decimals)}</span>
           </div>
         )}
-        <LevelRow label="SL" value={plan.sl} color="text-bear" />
+        <LevelRow label="SL" value={plan.sl} color="text-bear" decimals={pair.decimals} />
       </div>
 
       {/* Risk/reward as one compact line. */}
@@ -120,13 +124,13 @@ export default function SignalPanel({ analysis, compact = false, onDetail }: Sig
         )}
         {plan.stopDistance !== null && (
           <span>
-            SL <span className="font-medium text-fg">${plan.stopDistance.toFixed(2)}</span>/lot
+            SL <span className="font-medium text-fg">${plan.stopDistance.toFixed(pair.decimals)}</span>/{pair.unitLabel}
             <span className="text-faint"> · {plan.basisTf}</span>
           </span>
         )}
         {plan.spread !== null && (
           <span>
-            spread <span className="font-medium text-fg">${plan.spread.toFixed(2)}</span>
+            spread <span className="font-medium text-fg">${plan.spread.toFixed(pair.decimals)}</span>
           </span>
         )}
       </div>
