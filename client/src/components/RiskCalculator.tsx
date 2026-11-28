@@ -6,7 +6,7 @@ import { NUM } from '../ui/styles';
 
 
 const INPUT =
-  'num mt-1 h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-fg transition-colors outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
+  'NUM h-7 w-full rounded border border-line bg-surface-2 px-2 text-xs text-fg transition-colors outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 mt-1';
 
 export default function RiskCalculator({ plan, pair }: { plan: TradePlan; pair: PairConfig }) {
   const [balance, setBalance] = useState(1000);
@@ -33,9 +33,9 @@ export default function RiskCalculator({ plan, pair }: { plan: TradePlan; pair: 
 
   return (
     <section className="rise">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="text-2xs font-medium uppercase tracking-wide text-muted">Modal (USD)</span>
+          <span className="text-[10px] uppercase tracking-wide text-faint">Modal (USD)</span>
           <input
             type="number"
             min={1}
@@ -46,7 +46,7 @@ export default function RiskCalculator({ plan, pair }: { plan: TradePlan; pair: 
           />
         </label>
         <label className="block">
-          <span className="text-2xs font-medium uppercase tracking-wide text-muted">Risiko (%)</span>
+          <span className="text-[10px] uppercase tracking-wide text-faint">Risiko (%)</span>
           <input
             type="number"
             min={0.1}
@@ -59,16 +59,16 @@ export default function RiskCalculator({ plan, pair }: { plan: TradePlan; pair: 
         </label>
       </div>
 
-      <dl className="mt-3 divide-y divide-line rounded-md border border-line">
+      <dl className="mt-2.5 divide-y divide-line/40 rounded border border-line">
         {rows.map((r) => (
-          <div key={r.label} className="flex items-center justify-between px-3 py-2">
-            <dt className="text-xs text-muted">{r.label}</dt>
-            <dd className={`${NUM} ${r.strong ? 'text-base font-semibold text-accent' : 'text-sm text-fg'}`}>{r.value}</dd>
+          <div key={r.label} className="flex items-center justify-between px-2.5 py-1.5">
+            <dt className="text-[10px] text-faint">{r.label}</dt>
+            <dd className={`${NUM} ${r.strong ? 'text-xs font-semibold text-accent' : 'text-[11px] text-fg'}`}>{r.value}</dd>
           </div>
         ))}
       </dl>
 
-      <p className="mt-3 text-2xs leading-relaxed text-muted">
+      <p className="mt-2 text-[9px] leading-relaxed text-faint">
         Kontrak standar {pair.label} = {pair.contractSize.toLocaleString('en-US')} {pair.unitLabel}/lot, sehingga
         pergerakan $1/{pair.unitLabel} bernilai ${pair.contractSize.toLocaleString('en-US')} per lot. Posisi dihitung
         dari jarak SL rencana entry {plan.entry !== null ? `(${fmtPrice(plan.entry, pair.decimals)})` : ''} agar risiko sesuai

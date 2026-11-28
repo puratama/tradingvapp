@@ -4,12 +4,12 @@ import { NUM } from './styles';
 export type Tone = 'neutral' | 'bull' | 'bear' | 'warn' | 'info' | 'accent';
 
 const CHIP: Record<Tone, string> = {
-  neutral: 'bg-neutral-soft text-muted border-line',
-  bull: 'bg-bull-soft text-bull border-bull/20',
-  bear: 'bg-bear-soft text-bear border-bear/20',
-  warn: 'bg-warn-soft text-warn border-warn/20',
-  info: 'bg-info-soft text-info border-info/20',
-  accent: 'bg-accent-soft text-accent-strong border-accent/20',
+  neutral: 'bg-white/5 text-faint border-white/10',
+  bull: 'bg-bull/10 text-bull border-bull/15',
+  bear: 'bg-bear/10 text-bear border-bear/15',
+  warn: 'bg-warn/10 text-warn border-warn/15',
+  info: 'bg-accent/10 text-accent border-accent/20',
+  accent: 'bg-accent/10 text-accent border-accent/20',
 };
 
 const TEXT: Record<Tone, string> = {
@@ -34,11 +34,11 @@ export function tone(t: Tone): string {
   return TEXT[t];
 }
 
-/** Small status/label badge. 11px, uppercase, medium. */
+/** Ultra-compact status/label badge. */
 export function Chip({ tone: t = 'neutral', children, className = '' }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-px text-2xs font-medium uppercase tracking-wide whitespace-nowrap ${CHIP[t]} ${className}`}
+      className={`inline-flex items-center gap-0.5 rounded border px-1 py-px text-[9px] font-medium uppercase tracking-[0.08em] whitespace-nowrap ${CHIP[t]} ${className}`}
     >
       {children}
     </span>
@@ -70,14 +70,14 @@ export function Stat({
   className?: string;
 }) {
   const valueSize = {
-    sm: 'text-base',
-    md: 'text-xl',
-    lg: 'text-2xl',
-    hero: 'text-3xl',
+    sm: 'text-xs',
+    md: 'text-sm',
+    lg: 'text-base',
+    hero: 'text-xl',
   }[size];
   return (
     <div className={`min-w-0 ${className}`}>
-      <div className="truncate text-2xs font-medium uppercase tracking-wide text-muted">{label}</div>
+      <div className="truncate text-[9px] font-medium uppercase tracking-[0.1em] text-faint">{label}</div>
       <div className={`${NUM} ${valueSize} font-semibold leading-tight ${tone(t)}`}>{value}</div>
       {hint && <div className="mt-0.5 truncate text-2xs font-normal text-muted">{hint}</div>}
     </div>

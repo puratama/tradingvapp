@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import type { NewsEvent } from '../../../shared/types';
 import { countdown, dayKey, fmtDayLabel, fmtTimeWib } from '../lib/format';
-import { Chip, type Tone } from '../ui/Chip';
 import { Segmented } from '../ui/Button';
 import { NUM } from '../ui/styles';
 
-const IMPACT: Record<NewsEvent['impact'], { tone: Tone; dot: string }> = {
-  High: { tone: 'bear', dot: 'bg-bear' },
-  Medium: { tone: 'warn', dot: 'bg-warn' },
-  Low: { tone: 'neutral', dot: 'bg-neutral' },
+const IMPACT: Record<NewsEvent['impact'], { dot: string }> = {
+  High: { dot: 'bg-bear' },
+  Medium: { dot: 'bg-warn' },
+  Low: { dot: 'bg-faint' },
 };
 
 const FILTERS = [
@@ -33,38 +32,37 @@ export default function NewsPanel({ events, pairLabel = 'pair ini' }: { events: 
 
   return (
     <section className="rise">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted">Waktu WIB · klik event untuk dampaknya ke {pairLabel}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[10px] text-faint">Waktu WIB · klik event untuk dampaknya ke {pairLabel}</p>
         <Segmented options={FILTERS.map((f) => ({ id: f.id, label: f.label }))} value={filter} onChange={setFilter} ariaLabel="Filter dampak" />
       </div>
 
-      <div className="mt-3 space-y-4">
+      <div className="mt-2">
         {grouped.length === 0 && (
           <p className="py-6 text-center text-xs text-muted">Tidak ada event dengan filter ini.</p>
         )}
         {grouped.map((g) => (
           <div key={g.key}>
-            <div className="sticky top-0 z-10 bg-white pb-1 text-2xs font-medium uppercase tracking-wide text-muted">
+            <div className="text-[9px] uppercase tracking-widest text-faint mt-3 mb-1 px-0">
               {g.label}
             </div>
-            <ul className="space-y-1">
+            <ul>
               {g.items.map((ev) => {
                 const open = expanded === ev.id;
                 const style = IMPACT[ev.impact];
                 return (
-                  <li key={ev.id} className="rounded-md border border-line bg-surface transition-colors hover:border-line-strong">
+                  <li key={ev.id} className="rounded bg-surface-2 border border-line mb-px p-1.5">
                     <button
                       onClick={() => setExpanded(open ? null : ev.id)}
                       aria-expanded={open}
-                      className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                      className="flex w-full items-start gap-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/40"
                     >
-                      <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden />
-                      <span className={`${NUM} w-10 shrink-0 pt-px text-xs text-muted`}>{fmtTimeWib(ev.timestamp)}</span>
+                      <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden />
+                      <span className={`${NUM} w-9 shrink-0 text-[9px] text-faint pt-px`}>{fmtTimeWib(ev.timestamp)}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-medium text-fg">{ev.title}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-muted">
-                          <Chip tone={style.tone}>{ev.impact}</Chip>
-                          <span className="rounded-sm border border-line px-1 py-px font-medium">{ev.currency}</span>
+                        <span className="block truncate text-[11px] font-medium text-fg">{ev.title}</span>
+                        <span className={`${NUM} mt-0.5 flex flex-wrap items-center gap-1.5 text-[9px] text-faint`}>
+                          <span>{ev.currency}</span>
                           {ev.forecast && <span>fcst {ev.forecast}</span>}
                           {ev.previous && <span>prev {ev.previous}</span>}
                           {ev.actual && <span className="font-medium text-accent">act {ev.actual}</span>}
@@ -75,16 +73,9 @@ export default function NewsPanel({ events, pairLabel = 'pair ini' }: { events: 
                       </span>
                     </button>
                     {open && (
-                      <div className="border-t border-line px-3 py-2.5 text-xs leading-relaxed">
-                        <div className="flex gap-2">
-                          <Chip tone={ev.impactContext.relevance === 'langsung' ? 'accent' : 'neutral'}>{ev.impactContext.relevance}</Chip>
-                          <p className="text-fg/85">{ev.impactContext.whyItMatters}</p>
-                        </div>
-                        <p className="mt-2 text-muted">
-                          <span className="text-2xs font-medium uppercase tracking-wide text-muted">Proyeksi dampak</span>
-                          <br />
-                          {ev.impactContext.typicalEffect}
-                        </p>
+                      <div className="mt-1 text-[10px] text-muted leading-relaxed border-t border-line/40 pt-1.5">
+                        <p className="font-medium text-fg/80">{ev.impactContext.whyItMatters}</p>
+                        <p className="mt-1">{ev.impactContext.typicalEffect}</p>
                       </div>
                     )}
                   </li>

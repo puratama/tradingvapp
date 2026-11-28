@@ -34,6 +34,8 @@ interface ChartProps {
   /** Timeframe the current `candles` belong to — differs from `tf` while a
    *  switch is still loading; only a change here may reset the viewport. */
   dataTf: TF | null;
+  dayHigh?: number | null;
+  dayLow?: number | null;
   plan: TradePlan;
   patterns: Pattern[];
   /** Live tick from the quote stream; patches the developing bar between candle polls. */
@@ -49,18 +51,17 @@ type Pane = 'none' | 'rsi' | 'macd';
  * mirrored here. Keep in sync with the --color-chart-* tokens in index.css.
  */
 const CHART = {
-  up: '#16a34a',
-  down: '#dc2626',
-  grid: '#eef2f7',
-  axis: '#94a3b8',
-  border: '#e2e8f0',
-  crosshair: '#94a3b8',
-  ema20: '#2563eb',
-  ema50: '#d97706',
-  ema200: '#7c3aed',
-  rsi: '#0284c7',
-  macd: '#2563eb',
-  signal: '#d97706',
+  up: '#22c55e',
+  down: '#f43f5e',
+  axis: '#686d78',
+  border: 'rgba(255,255,255,0.06)',
+  crosshair: 'rgba(134,138,150,0.45)',
+  ema20: '#60a5fa',
+  ema50: '#fbbf24',
+  ema200: '#c4b5fd',
+  rsi: '#38bdf8',
+  macd: '#60a5fa',
+  signal: '#fbbf24',
 } as const;
 
 /** Bars visible on open / TF switch; older history is one pan away. */
@@ -99,7 +100,7 @@ const baseOptions = (tf: TF) => ({
     fontSize: 11,
     attributionLogo: false,
   },
-  grid: { vertLines: { color: CHART.grid }, horzLines: { color: CHART.grid } },
+  grid: { vertLines: { visible: false }, horzLines: { visible: false } },
   timeScale: {
     timeVisible: true,
     secondsVisible: false,
@@ -109,8 +110,8 @@ const baseOptions = (tf: TF) => ({
     tickMarkFormatter: tickFormatter(tf),
   },
   crosshair: {
-    vertLine: { color: CHART.crosshair, labelBackgroundColor: '#334155' },
-    horzLine: { color: CHART.crosshair, labelBackgroundColor: '#334155' },
+    vertLine: { color: CHART.crosshair, labelBackgroundColor: '#1c1c21' },
+    horzLine: { color: CHART.crosshair, labelBackgroundColor: '#1c1c21' },
   },
 });
 
@@ -138,6 +139,8 @@ export default function Chart({
   patterns,
   livePrice,
   full = false,
+  dayHigh = null,
+  dayLow = null,
 }: ChartProps) {
   const chartElRef = useRef<HTMLDivElement>(null);
 
@@ -163,8 +166,8 @@ export default function Chart({
   const [showVolume, setShowVolume] = useState(true);
   const [pane, setPane] = useState<Pane>('none');
   const [legend, setLegend] = useState<Legend | null>(null);
+  const [pointerDown, setPointerDown] = useState(false);
   const [atLatest, setAtLatest] = useState(true);
-
   // Create the chart once.
   useEffect(() => {
     const el = chartElRef.current;
@@ -182,6 +185,7 @@ export default function Chart({
       wickUpColor: CHART.up,
       wickDownColor: CHART.down,
       borderVisible: false,
+      priceLineVisible: false,
     });
 
 
@@ -267,6 +271,23 @@ export default function Chart({
     };
   }, []);
 
+  useEffect(() => {
+    const el = chartElRef.current;
+    if (!el) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0) setPointerDown(true);
+    };
+    const onPointerUp = () => setPointerDown(false);
+    el.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      el.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, []);
+
   // Push candle data + overlays. Polls replace the dataset every 20s, so the
   // visible time range is restored afterwards — only a timeframe switch (or the
   // first load) resets the viewport to the latest price. Time (not logical
@@ -274,7 +295,7 @@ export default function Chart({
   useEffect(() => {
     const price = priceRef.current;
     const series = candleRef.current;
-    if (!price || !series || candles.length === 0) return;
+    if (!price || !series || candles.length === 0 || pointerDown) return;
 
     const datasetKey = `${dataSymbol ?? ''}:${dataTf ?? ''}`;
     const refit = fittedKeyRef.current !== datasetKey;
@@ -343,7 +364,7 @@ export default function Chart({
       price.timeScale().setVisibleLogicalRange({ from, to: candles.length - 1 + 4 });
     }
     fittedKeyRef.current = datasetKey;
-  }, [candles, tf, dataTf, dataSymbol]);
+  }, [candles, tf, dataTf, dataSymbol, pointerDown]);
 
   // Update price scale precision when switching pairs (e.g. XAUUSD vs EURUSD).
   useEffect(() => {
@@ -393,6 +414,8 @@ export default function Chart({
     priceLinesRef.current = [];
 
     const lines: { price: number | null; color: string; title: string; style: LineStyle }[] = [
+      { price: dayHigh, color: 'rgba(134,138,150,0.55)', title: 'HIGH HARIAN', style: LineStyle.Dotted },
+      { price: dayLow, color: 'rgba(134,138,150,0.55)', title: 'LOW HARIAN', style: LineStyle.Dotted },
       { price: plan.entry, color: '#334155', title: 'ENTRY', style: LineStyle.Solid },
       { price: plan.sl, color: CHART.down, title: 'SL', style: LineStyle.Dashed },
       { price: plan.tp1, color: CHART.up, title: 'TP1', style: LineStyle.Dashed },
@@ -411,7 +434,7 @@ export default function Chart({
         }),
       );
     }
-  }, [plan]);
+  }, [plan, dayHigh, dayLow]);
 
   // Indicators share the candle chart's time axis; only their price bands are
   // stacked bottom-up, volume first. Each band is 18% of the plot height.
@@ -510,6 +533,14 @@ export default function Chart({
               ))}
             </div>
             {/* Secondary readings stay hidden on narrow charts so they never cover candles. */}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 md:hidden">
+              {EMA_OVERLAYS.map((o) => (
+                <span key={o.period} className={`flex items-center gap-1 ${showEma ? '' : 'opacity-40'}`}>
+                  <span className="inline-block h-0.5 w-3 rounded-full" style={{ backgroundColor: o.color }} />
+                  EMA{o.period}
+                </span>
+              ))}
+            </div>
             <div className="mt-0.5 hidden flex-wrap items-center gap-x-3 gap-y-0.5 md:flex">
               {EMA_OVERLAYS.map((o, i) => (
                 <span key={o.period} className={`flex items-center gap-1 ${showEma ? '' : 'opacity-40'}`}>

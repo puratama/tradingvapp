@@ -1,101 +1,101 @@
 @import 'tailwindcss';
 
 /**
- * Design tokens — single source of truth for the whole app.
- * Light is the only theme. Every colour/scale below becomes a Tailwind
- * utility (bg-surface, text-muted, border-line, text-bull, …).
+ * Design tokens — dark mode, LuxAlgo Vela–inspired.
+ * Dense micro-typography: 10–14 px. Near-black surface, near-white text.
  */
 @theme {
-  /* Typography */
-  --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+  /* Typography — Aeonik stack, fallback to system sans */
+  --font-display: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-sans:    'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
-  --text-2xs: 0.6875rem; /* 11px — smallest allowed label */
-  --text-2xs--line-height: 1rem;
-  --text-xs: 0.75rem; /* 12px */
-  --text-xs--line-height: 1.125rem;
-  --text-sm: 0.8125rem; /* 13px — dense table body */
-  --text-sm--line-height: 1.25rem;
-  --text-base: 0.875rem; /* 14px — body */
-  --text-base--line-height: 1.375rem;
-  --text-lg: 1rem;
-  --text-lg--line-height: 1.5rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.5rem;
-  --text-2xl--line-height: 2rem;
-  --text-3xl: 2rem;
-  --text-3xl--line-height: 2.25rem;
+  /* Micro type scale (Vela: 10–15px range) */
+  --text-2xs: 0.625rem;   /* 10px */
+  --text-2xs--line-height: 0.875rem;
+  --text-xs:  0.6875rem;  /* 11px */
+  --text-xs--line-height: 1rem;
+  --text-sm:  0.75rem;    /* 12px */
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.8125rem; /* 13px — body */
+  --text-base--line-height: 1.25rem;
+  --text-lg:  0.9375rem;  /* 15px */
+  --text-lg--line-height: 1.375rem;
+  --text-xl:  1.125rem;   /* 18px */
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.375rem;   /* 22px */
+  --text-2xl--line-height: 1.75rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2rem;
 
-  --font-weight-normal: 400;
-  --font-weight-medium: 500;
+  --font-weight-normal:   400;
+  --font-weight-medium:   500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
+  --font-weight-bold:     700;
 
-  /* Neutrals */
-  --color-canvas: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1f5f9;
-  --color-surface-3: #e9eef5;
-  --color-fg: #0f172a;
-  --color-muted: #64748b;
-  --color-faint: #94a3b8;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
+  /* Neutrals — dark surface palette */
+  --color-canvas:       #000000;
+  --color-surface:      #0d0d0f;
+  --color-surface-2:    #141417;
+  --color-surface-3:    #1c1c21;
+  --color-fg:           rgb(250 251 255 / 0.96);
+  --color-muted:        #868a96;
+  --color-faint:        #4b4f5a;
+  --color-line:         rgb(255 255 255 / 0.08);
+  --color-line-strong:  rgb(255 255 255 / 0.14);
 
-  /* Accent */
-  --color-accent: #2563eb;
-  --color-accent-soft: #dbeafe;
-  --color-accent-strong: #1d4ed8;
+  /* Accent — keep blue for brand consistency */
+  --color-accent:        #3b82f6;
+  --color-accent-soft:   rgb(59 130 246 / 0.12);
+  --color-accent-strong: #2563eb;
 
   /* Semantic financial */
-  --color-bull: #16a34a;
-  --color-bull-soft: #dcfce7;
-  --color-bear: #dc2626;
-  --color-bear-soft: #fee2e2;
-  --color-neutral: #64748b;
-  --color-neutral-soft: #f1f5f9;
-  --color-warn: #d97706;
-  --color-warn-soft: #fef3c7;
-  --color-info: #0284c7;
-  --color-info-soft: #e0f2fe;
+  --color-bull:         #22c55e;
+  --color-bull-soft:    rgb(34 197 94 / 0.10);
+  --color-bear:         #f43f5e;
+  --color-bear-soft:    rgb(244 63 94 / 0.10);
+  --color-neutral:      #868a96;
+  --color-neutral-soft: rgb(134 138 150 / 0.10);
+  --color-warn:         #f59e0b;
+  --color-warn-soft:    rgb(245 158 11 / 0.10);
+  --color-info:         #38bdf8;
+  --color-info-soft:    rgb(56 189 248 / 0.10);
 
   /* Chart */
-  --color-chart-up: #16a34a;
-  --color-chart-down: #dc2626;
-  --color-chart-grid: #eef2f7;
-  --color-chart-axis: #94a3b8;
-  --color-chart-crosshair: #94a3b8;
-  --color-chart-ema20: #2563eb;
-  --color-chart-ema50: #d97706;
-  --color-chart-ema200: #7c3aed;
+  --color-chart-up:         #22c55e;
+  --color-chart-down:       #f43f5e;
+  --color-chart-grid:       rgb(255 255 255 / 0.04);
+  --color-chart-axis:       #4b4f5a;
+  --color-chart-crosshair:  #4b4f5a;
+  --color-chart-ema20:      #3b82f6;
+  --color-chart-ema50:      #f59e0b;
+  --color-chart-ema200:     #a78bfa;
 
-  /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  /* Radius — Vela: 5–8px tight */
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 7px;
+  --radius-xl: 8px;
 
-  /* Shadows — minimal, one step each */
-  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.04);
-  --shadow-md: 0 1px 3px rgb(15 23 42 / 0.06), 0 4px 12px rgb(15 23 42 / 0.06);
-  --shadow-lg: 0 8px 32px rgb(15 23 42 / 0.12);
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.40);
+  --shadow-md: 0 1px 3px rgb(0 0 0 / 0.50), 0 4px 12px rgb(0 0 0 / 0.30);
+  --shadow-lg: 0 8px 32px rgb(0 0 0 / 0.60);
 
   /* Component dimensions */
-  --spacing-header: 52px;
-  --spacing-toolbar: 44px;
-  --spacing-control: 28px;
-  --spacing-control-lg: 32px;
-  --spacing-rail: 60px;
-  --spacing-rail-lg: 196px;
-  --spacing-panel: 340px;
-  --spacing-row: 36px;
-  --breakpoint-nav: 64rem;
+  --spacing-header:   48px;
+  --spacing-toolbar:  40px;
+  --spacing-control:  26px;
+  --spacing-control-lg: 30px;
+  --spacing-rail:     56px;
+  --spacing-rail-lg:  188px;
+  --spacing-panel:    320px;
+  --spacing-row:      32px;
+  --breakpoint-nav:   64rem;
 }
 
 html {
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 body {
@@ -111,25 +111,33 @@ body {
 }
 
 ::selection {
-  background: rgb(37 99 235 / 0.18);
+  background: rgb(59 130 246 / 0.25);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-line-strong) transparent;
+  scrollbar-color: var(--color-surface-3) transparent;
 }
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-line-strong);
-  border-radius: 8px;
+  background: var(--color-surface-3);
+  border-radius: 6px;
 }
 
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
 /* Tabular numerals for every financial figure. */
 .num {
   font-family: var(--font-mono);
@@ -138,35 +146,21 @@ body {
 }
 
 @keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0);   }
 }
 .rise {
-  animation: rise 0.2s ease-out both;
+  animation: rise 0.14s ease-out both;
 }
 
 @keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
 }
 .live-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise,
-  .live-dot {
-    animation: none;
-  }
+  .rise, .live-dot { animation: none; }
 }

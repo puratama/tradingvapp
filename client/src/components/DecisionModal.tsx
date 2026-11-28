@@ -1,4 +1,5 @@
 import Modal from './Modal';
+import { SECTION_TITLE } from '../ui/styles';
 
 const RULES = [
   {
@@ -52,30 +53,30 @@ export default function DecisionModal({ open, onClose }: { open: boolean; onClos
       subtitle="Mesin analisis konfluensi multi-timeframe — deterministik, bukan AI"
       size="max-w-2xl"
     >
-      <ol className="space-y-3">
+      <ol className="space-y-2.5">
         {RULES.map((r) => (
-          <li key={r.no} className="flex gap-3">
-            <span className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xs font-semibold text-accent">
+          <li key={r.no} className="flex gap-2.5">
+            <span className="flex h-4 w-4 items-center justify-center rounded bg-accent/15 text-[9px] font-bold text-accent shrink-0 mt-0.5">
               {r.no}
             </span>
             <div>
-              <h4 className="text-xs font-semibold text-fg">{r.title}</h4>
-              <p className="mt-1 text-xs leading-relaxed text-muted">{r.body}</p>
+              <h4 className="text-[11px] font-semibold text-fg">{r.title}</h4>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-muted">{r.body}</p>
             </div>
           </li>
         ))}
       </ol>
 
-      <h3 className="mt-6 border-t border-line pt-4 text-xs font-semibold uppercase tracking-[0.08em] text-muted">
-        Tentang AI
-      </h3>
-      <div className="mt-3 space-y-3">
-        {ANSWERS.map((qa) => (
-          <div key={qa.q}>
-            <h4 className="text-xs font-semibold text-fg">{qa.q}</h4>
-            <p className="mt-1 text-xs leading-relaxed text-muted">{qa.a}</p>
-          </div>
-        ))}
+      <div className="mt-5 border-t border-line pt-3">
+        <h3 className={SECTION_TITLE}>Tentang AI</h3>
+        <div className="mt-2 space-y-2.5">
+          {ANSWERS.map((qa) => (
+            <div key={qa.q}>
+              <h4 className="text-[11px] font-semibold text-fg">{qa.q}</h4>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-muted">{qa.a}</p>
+            </div>
+          ))}
+        </div>
       </div>
     </Modal>
   );

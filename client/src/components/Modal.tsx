@@ -36,7 +36,7 @@ export default function Modal({ open, onClose, title, subtitle, children, size =
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-fg/25 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
@@ -44,9 +44,9 @@ export default function Modal({ open, onClose, title, subtitle, children, size =
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`rise flex max-h-[88vh] w-full ${size} flex-col overflow-hidden rounded-xl border border-line bg-white shadow-lg`}
+        className={`rise flex max-h-[92dvh] w-full ${size} flex-col overflow-hidden rounded-t-lg border border-line bg-surface shadow-lg sm:max-h-[88vh] sm:rounded-lg`}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-fg">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
@@ -55,12 +55,14 @@ export default function Modal({ open, onClose, title, subtitle, children, size =
             ref={closeRef}
             onClick={onClose}
             aria-label="Tutup"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <X size={16} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-5 sm:py-4">
+          {children}
+        </div>
       </div>
     </div>
   );

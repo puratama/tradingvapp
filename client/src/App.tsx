@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Analysis, EntryStyle, Quote, TF } from '../../shared/types';
 import { TIMEFRAMES } from '../../shared/types';
 import { DEFAULT_PAIR_SYMBOLS, getPairConfig, type PairConfig } from '../../shared/pairs';
@@ -11,11 +12,10 @@ import NewsPanel from './components/NewsPanel';
 import DecisionModal from './components/DecisionModal';
 import TradeHistory, { TradeDetail } from './components/TradeHistory';
 import { LevelLadder, TfReadings } from './components/MarketReadings';
-import { useState } from 'react';
 import {
-  BarChart3,
   CalendarDays,
   ChartCandlestick,
+  ChevronDown,
   History,
   Info,
   Layers,
@@ -48,7 +48,19 @@ const DETAIL_TITLE: Record<Exclude<DetailKind, null>, { title: string; subtitle:
   news: { title: 'Kalender ekonomi', subtitle: 'Event makro berdampak ke pergerakan pair dalam 7 hari ke depan', size: 'max-w-2xl' },
 };
 
-/** Topbar: identity, live price, clock. Everything else lives in the page. */
+function pairDisplayName(pair: PairConfig): string {
+  const names: Record<string, string> = {
+    XAUUSD: 'Emas',
+    BTCUSD: 'Bitcoin',
+    ETHUSD: 'Ethereum',
+    EURUSD: 'Euro / Dolar AS',
+    GBPUSD: 'Pound / Dolar AS',
+    USDJPY: 'Dolar AS / Yen',
+  };
+  return names[pair.label] ?? pair.name;
+}
+
+/** Pair selector and live market summary. */
 function Topbar({
   quote,
   healthOk,
@@ -67,52 +79,46 @@ function Topbar({
 
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white" aria-hidden>
-          <BarChart3 size={16} strokeWidth={1.75} />
-        </span>
-        <span className="hidden flex-col leading-tight sm:flex">
-          <span className="text-sm font-semibold text-fg">{pair.label}</span>
-          <span className="text-2xs font-medium uppercase tracking-wide text-muted">{pair.name}</span>
-        </span>
-        {pairs.length <= 4 ? (
-          <Segmented
-            options={pairs.map((p) => ({ id: p.symbol, label: p.label }))}
-            value={pair.symbol}
-            onChange={onSelectPair}
-            ariaLabel="Pilih pair"
-          />
-        ) : (
+      <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <label htmlFor="market-pair" className="sr-only">Pilih aset</label>
+        <div className="group relative flex h-8 w-[138px] min-w-0 shrink-0 items-center gap-2 rounded border border-line bg-surface-2 pl-2 pr-7 transition-colors hover:border-line-strong focus-within:ring-1 focus-within:ring-accent/50 sm:h-9 sm:w-[190px] sm:pl-2.5">
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-[11px] font-semibold text-fg sm:text-xs">{pairDisplayName(pair)}</span>
+            <span className="block text-[9px] leading-3 text-faint">{pair.label}</span>
+          </span>
+          <ChevronDown size={13} className="absolute right-2 text-muted" aria-hidden />
           <select
-            aria-label="Pilih pair"
+            id="market-pair"
+            aria-label="Pilih pasar atau aset"
             value={pair.symbol}
             onChange={(e) => onSelectPair(e.target.value)}
-            className="h-7 rounded-md border border-line bg-surface px-2 text-xs font-medium text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           >
             {pairs.map((p) => (
               <option key={p.symbol} value={p.symbol}>
-                {p.label}
+                {pairDisplayName(p)} · {p.label}
               </option>
             ))}
           </select>
-        )}
+        </div>
       </div>
 
-      <div className="mx-4 flex items-baseline gap-2">
-        <span className={`${NUM} text-xl font-semibold text-fg`}>{fmtPrice(quote?.last, pair.decimals)}</span>
-        <span className={`${NUM} flex items-center gap-0.5 text-xs font-medium ${up ? 'text-bull' : 'text-bear'}`}>
-          {up ? <TrendingUp size={14} strokeWidth={2} aria-hidden /> : <TrendingDown size={14} strokeWidth={2} aria-hidden />}
+      <div className="ml-2 flex min-w-0 items-baseline gap-1.5 border-l border-line pl-2 sm:ml-3 sm:pl-3">
+        <span className={`${NUM} truncate text-sm font-semibold text-fg sm:text-base`}>{fmtPrice(quote?.last, pair.decimals)}</span>
+        <span className={`${NUM} hidden items-center gap-0.5 text-[10px] font-medium md:flex ${up ? 'text-bull' : 'text-bear'}`}>
+          {up ? <TrendingUp size={10} strokeWidth={2} aria-hidden /> : <TrendingDown size={10} strokeWidth={2} aria-hidden />}
           {quote ? `${quote.change.toFixed(pair.decimals)} (${quote.changePct.toFixed(2)}%)` : '—'}
         </span>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-3">
-        <span className="hidden items-center gap-1.5 text-2xs text-muted md:flex">
+
+      <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        <span className="hidden items-center gap-1 text-[10px] text-faint lg:flex">
           <Dot tone={healthOk ? 'bull' : 'bear'} pulse={healthOk} />
           {healthOk ? 'Data aktif' : 'Feed terputus'}
         </span>
-        <div className="text-right text-2xs">
-          <div className={`${NUM} text-xs font-medium text-fg`}>{fmtTimeWib(now)} WIB</div>
-          <div className="hidden text-muted sm:block">{fmtDateWib(now)}</div>
+        <div className="text-right">
+          <div className={`${NUM} text-[10px] font-medium text-fg sm:text-[11px]`}>{fmtTimeWib(now)} WIB</div>
+          <div className="hidden text-[9px] text-faint md:block">{fmtDateWib(now)}</div>
         </div>
       </div>
     </>
@@ -140,9 +146,9 @@ function MarketStrip({
   const volume = bars.length > 0 ? bars.reduce((s, b) => s + b.volume, 0) : null;
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-surface px-4 py-1.5 text-2xs">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-surface px-3 py-1 text-[10px]">
       <div className="flex items-center gap-1.5">
-        <span className="font-medium uppercase tracking-wide text-muted">{tf}</span>
+        <span className="mr-1 font-medium uppercase tracking-wider text-faint">{tf}</span>
         {trend && (
           <>
             <Chip tone={trend.trend === 'UP' ? 'bull' : trend.trend === 'DOWN' ? 'bear' : 'neutral'}>
@@ -156,34 +162,19 @@ function MarketStrip({
         )}
       </div>
 
-      {quote && quote.dayLow !== null && quote.dayHigh !== null && quote.dayHigh > quote.dayLow && (
-        <span className="flex items-center gap-1.5">
-          <span className="font-medium uppercase tracking-wide text-muted">Hari</span>
-          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayLow, decimals)}</span>
-          <span className="relative h-1 w-12 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-            <span
-              className="absolute inset-y-0 left-0 rounded-full bg-accent"
-              style={{
-                width: `${quote.last === null ? 0 : Math.min(100, Math.max(0, ((quote.last - quote.dayLow) / (quote.dayHigh - quote.dayLow)) * 100))}%`,
-              }}
-            />
-          </span>
-          <span className={`${NUM} text-fg/80`}>{fmtPrice(quote.dayHigh, decimals)}</span>
-        </span>
-      )}
 
       {volume !== null && (
         <span className="hidden sm:flex sm:gap-1.5">
-          <span className="font-medium uppercase tracking-wide text-muted">Volume</span>
+          <span className="mr-1 font-medium uppercase tracking-wider text-faint">Volume</span>
           <span className={`${NUM} text-fg/80`}>{volume.toLocaleString('id-ID')}</span>
         </span>
       )}
 
       {analysis && (
         <span className="ml-auto flex items-center gap-1.5">
-          <span className="font-medium uppercase tracking-wide text-muted">Konfluensi</span>
+          <span className="mr-1 font-medium uppercase tracking-wider text-faint">Konfluensi</span>
           <span className={`${NUM} text-fg/80`}>{analysis.plan.confidence}%</span>
-          <span className="text-faint">·</span>
+          <span className="mx-2 text-faint">·</span>
           <span className="text-fg/70">{analysis.newsRisk.level === 'high' ? 'news high-impact' : analysis.newsRisk.level === 'caution' ? 'waspada news' : 'jendela aman'}</span>
         </span>
       )}
@@ -284,8 +275,18 @@ export default function App() {
       {view === 'chart' && (
         <>
           <MarketStrip analysis={analysis} quote={quote} bars={bars} tf={tf} decimals={activePair.decimals} />
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
             <main className="relative min-h-0 flex-1">
+              {analysis && (
+                <Button
+                  size="sm"
+                  icon={ChartCandlestick}
+                  onClick={() => setDetail('signal')}
+                  className="absolute right-2 top-2 z-20 min-h-11 border border-line bg-surface px-3 text-fg shadow-sm lg:hidden"
+                >
+                  Lihat sinyal
+                </Button>
+              )}
               {analysis && (
                 <div className="absolute inset-0">
                   <Chart
@@ -294,6 +295,8 @@ export default function App() {
                     decimals={activePair.decimals}
                     minMove={activePair.minMove}
                     candles={bars}
+                    dayHigh={quote?.dayHigh}
+                    dayLow={quote?.dayLow}
                     tf={tf}
                     dataTf={candlesQuery.data?.tf ?? null}
                     plan={analysis.plan}
@@ -311,15 +314,17 @@ export default function App() {
               )}
 
               {healthQuery.data && !healthQuery.data.ok && (
-                <div className="absolute left-4 top-12 rounded-md border border-bear/20 bg-bear-soft px-3 py-1.5 text-xs text-bear">
-                  Koneksi data market (MCP bridge) tidak aktif — harga dan analisis mungkin kedaluwarsa.
+                <div className="absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded border border-bear/20 bg-surface px-2.5 py-1.5 text-[10px] text-bear">
+                  Feed harga terputus. Data market mungkin sudah kedaluwarsa.
                 </div>
               )}
             </main>
 
-            {/* The chart absorbs RSI/MACD as in-chart bands, so the decision
-                panel stays put whichever indicators are on. */}
-            <aside className="h-[42vh] min-h-[240px] shrink-0 overflow-y-auto border-t border-line bg-surface p-3 lg:h-auto lg:min-h-0 lg:w-[320px] lg:border-l lg:border-t-0 xl:w-[var(--spacing-panel)]">
+            <aside className="hidden shrink-0 border-t border-line bg-surface px-3 py-3 lg:block lg:h-auto lg:min-h-0 lg:w-[300px] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-2.5 lg:py-2.5 xl:w-[var(--spacing-panel)]">
+              <div className="mb-2 flex items-center justify-between border-b border-line pb-2">
+                <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted">Rencana trading</h2>
+                {analysis && <span className="text-[9px] text-faint">{style === 'swing' ? 'Swing' : 'Scalp'}</span>}
+              </div>
               {analysis ? (
                 <SignalPanel analysis={analysis} compact onDetail={() => setDetail('signal')} />
               ) : (
@@ -327,18 +332,18 @@ export default function App() {
               )}
             </aside>
           </div>
-        </>
+</>
       )}
 
       {view === 'research' && (
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto grid w-full max-w-5xl gap-6 p-4 lg:grid-cols-2">
+          <div className="mx-auto grid w-full max-w-4xl gap-4 p-3 lg:grid-cols-2">
             {analysis ? (
               <>
                 <LevelLadder levels={analysis.levels} quote={quote} plan={analysis.plan} decimals={activePair.decimals} />
                 <TfReadings mtf={analysis.mtf} activeTf={tf} decimals={activePair.decimals} />
                 <div className="lg:col-span-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Pola pada {tf}</h3>
+                  <h3 className="text-2xs font-medium uppercase tracking-[0.1em] text-faint">Pola pada {tf}</h3>
                   <ul className="mt-2 space-y-1">
                     {analysis.patterns.filter((p) => p.tf === tf).length === 0 && (
                       <li className="text-xs text-muted">Tidak ada pola terdeteksi pada timeframe ini.</li>
@@ -346,7 +351,7 @@ export default function App() {
                     {analysis.patterns
                       .filter((p) => p.tf === tf)
                       .map((p) => (
-                        <li key={`${p.tf}-${p.name}-${p.time}`} className="rounded-md border border-line px-2.5 py-1.5 text-xs">
+                        <li key={`${p.tf}-${p.name}-${p.time}`} className="rounded border border-line/60 bg-surface-2 px-2 py-1.5 text-[11px]">
                           <span
                             className={
                               p.direction === 'bull' ? 'font-medium text-bull' : p.direction === 'bear' ? 'font-medium text-bear' : 'text-fg/80'
@@ -354,7 +359,7 @@ export default function App() {
                           >
                             {p.name}
                           </span>
-                          <p className="mt-0.5 text-muted">{p.note}</p>
+                          <p className="mt-0.5 text-[10px] text-faint">{p.note}</p>
                         </li>
                       ))}
                   </ul>
@@ -369,7 +374,7 @@ export default function App() {
 
       {view === 'history' && (
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-5xl p-4">
+          <div className="mx-auto w-full max-w-4xl p-3">
             <TradeHistory trades={trades} onSelect={(t) => setSelectedTradeId(t.id)} />
           </div>
         </main>
